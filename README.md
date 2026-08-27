@@ -26,7 +26,7 @@ Levanta un clúster de Kubernetes con **kubeadm** sobre instancias EC2, provisio
 ## Objetivo y alcance
 
 | | |
-|---|---|
+| --- | --- |
 | **Objetivo** | Practicar operación de clústeres Kubernetes de cara al CKA |
 | **Región principal** | `eu-north-1` (Estocolmo) |
 | **Región de facturación** | `us-east-1` (obligatorio para métricas de Billing) |
@@ -106,7 +106,7 @@ dgarcred-aws-cka-lab/
 ## Requisitos previos
 
 | Herramienta | Versión | Notas |
-|---|---|---|
+| --- | --- | --- |
 | Terraform | ≥ 1.10 | El *lockfile* nativo de S3 (`use_lockfile`) requiere 1.10+ |
 | AWS CLI | v2 | Necesaria para el flujo de IAM Identity Center (SSO) |
 | make | cualquiera | Orquesta los comandos de Terraform |
@@ -127,16 +127,19 @@ aws sts get-caller-identity --profile cka-lab   # verifica que devuelve tu Accou
 Todo lo siguiente se hizo **a mano en la consola**, porque son cimientos de la cuenta que no tiene sentido gestionar desde el Terraform del lab (o que deben existir antes de poder ejecutarlo).
 
 ### Seguridad de la cuenta
+
 - **MFA** activada en el usuario **root** (correo Gmail).
 - **IAM Identity Center** activado en `eu-north-1`: actúa como IdP gestionado por AWS y permite el acceso por SSO desde la CLI, además de gestionar múltiples cuentas bajo una *management account* (`dgarcred`) mediante **OUs** y **SCPs**.
 - **IAM** (uso inicial, antes del SSO): grupo `admins`, usuario `daniel.garciar` añadido al grupo. El acceso recomendado ahora es vía SSO.
 - **GitHub:** claves SSH configuradas a nivel de usuario.
 
 ### Backend de estado (Terraform remote state)
+
 - **Bucket S3** creado manualmente, con **versionado** y **cifrado** activados. El nombre incluye el Account ID y la región para ser único; nunca se hardcodea (ver [decisiones](#backend-remoto-en-s3)).
 - **Sin tabla DynamoDB.** Inicialmente se creó `terraform-state-lock`, pero se **eliminó** al adoptar el parámetro `use_lockfile` (bloqueo nativo de S3, disponible desde Terraform 1.10).
 
 ### Guardarraíles de coste (observabilidad de facturación)
+
 > **Importante:** las métricas de **Billing solo existen en `us-east-1`**. AWS centraliza ahí toda la facturación aunque los recursos estén en otra región. CloudWatch y SNS son **regionales**: define las alarmas de recursos en la región donde están, y las de billing en `us-east-1`.
 
 - **Billing preferences** → *CloudWatch billing alerts* habilitadas.
@@ -149,41 +152,51 @@ Todo lo siguiente se hizo **a mano en la consola**, porque son cimientos de la c
 ## Decisiones de diseño de Terraform
 
 ### Entornos autónomos
+
 Cada entorno (`environments/dev/`) tiene su propio `providers.tf`, `backend.tf` y `outputs.tf`. No depende de ficheros compartidos en la raíz, lo que evita ambigüedad sobre "dónde se ejecuta el apply" y hace que replicar entornos sea trivial.
 
 ### Backend remoto en S3
+
 El estado vive en S3 con la key `cka-lab/dev/terraform.tfstate`, cifrado y con bloqueo nativo (`use_lockfile`). **El nombre del bucket no está hardcodeado:** el `Makefile` lo resuelve en tiempo de `init` a partir del Account ID (`aws sts get-caller-identity`) y lo inyecta con `-backend-config`. Así el mismo código funciona en cualquier cuenta sin editar ficheros.
 
 ### Versionado *pinned* del provider
+
 `providers.tf` fija `required_version` de Terraform y `aws ~> 5.50`. **Es un requisito real**, no cosmético: el módulo de security groups usa los recursos `aws_vpc_security_group_ingress_rule` / `egress_rule`, que solo existen a partir del **AWS provider v5**.
 
 ### `locals.tf` para tags y naming
+
 Los valores *derivados* (tags comunes, nombres tipo `cka-lab-dev-master`) viven en `locals.tf`, nunca en `variables.tf`. Las variables son *entradas*; los locals son *cálculos*.
 
 ### `data.tf` para consultas de solo lectura
+
 Los data sources (AMI de Ubuntu, AZs disponibles, caller identity) van aislados. La **AMI se resuelve dinámicamente** (`most_recent` de Canonical), así nunca se hardcodea un `ami-xxxx` que caduca o es específico de una región.
 
 ### Estrategia de tagging
+
 Los tags comunes se definen una vez en `locals.common_tags` y se propagan a **todos** los recursos vía `default_tags` en el provider. Cada recurso añade además su tag `Name` propio. Un único punto de verdad para el etiquetado.
 
 ### Variables de módulo sin defaults
+
 Los defaults viven **solo en la raíz** (`variables.tf`). Los módulos declaran sus variables **sin default**, de modo que `main.tf` siempre pasa los valores explícitamente. Esto hace el contrato de cada módulo evidente y evita defaults "fantasma" ocultos en dos sitios.
 
 ### `for_each` en lugar de `count`
+
 Las instancias se crean con `for_each` sobre un mapa `nombre => {rol, tipo}`. Las claves son estables (`cka-lab-dev-worker-1`, `-2`…): subir `worker_count` no recrea las que ya existen, y quitar un nodo intermedio no desplaza índices como haría `count`.
 
 ### Seguridad de las instancias
+
 - **Acceso por SSM Session Manager**: el rol IAM lleva `AmazonSSMManagedInstanceCore`, así se entra a los nodos **sin clave SSH ni abrir el puerto 22**. El acceso SSH clásico queda como opción (`key_name` + `allowed_ssh_cidr`).
 - **IMDSv2 obligatorio** (`http_tokens = "required"`).
 - **Disco raíz gp3 cifrado** de 30 GiB (el default de Ubuntu, 8 GiB, se queda corto para imágenes de contenedor).
 
 ### Bootstrap del nodo (`user_data`)
+
 Renderizado con `templatefile()`, automatiza lo repetitivo e idempotente en **todos** los nodos: desactivar swap, cargar módulos de kernel (`overlay`, `br_netfilter`), aplicar `sysctl`, instalar **containerd** con `SystemdCgroup=true` e instalar `kubeadm`/`kubelet`/`kubectl` (v1.35) desde el repositorio oficial `pkgs.k8s.io` con `apt-mark hold`. **No ejecuta `kubeadm init`/`join`**: eso se hace a mano (ver runbook).
 
 ### Módulos
 
 | Módulo | Responsabilidad | Salidas principales |
-|---|---|---|
+| --- | --- | --- |
 | `vpc` | VPC, IGW, subred pública, route table y asociación | `vpc_id`, `public_subnet_id` |
 | `security-groups` | SG del clúster (self-reference + SSH/6443 opcional) | `cluster_sg_id` |
 | `iam` | Rol EC2 + instance profile (SSM, CloudWatch opcional) | `instance_profile_name` |
@@ -214,7 +227,7 @@ make destroy                      # 7. destruir todo cuando ya no se necesite
 ### Targets del Makefile
 
 | Target | Qué hace |
-|---|---|
+| --- | --- |
 | `init` | `terraform init` con el bucket de estado inyectado dinámicamente |
 | `plan` | `terraform plan` con `-var-file=<env>.tfvars` |
 | `apply` | `terraform apply` (auto-approve) |
@@ -304,4 +317,4 @@ Al ser un lab de estudio, el coste se controla activamente:
 
 ---
 
-_Proyecto personal de laboratorio. La infraestructura es efímera y está pensada para estudio, no para producción._
+*Proyecto personal de laboratorio. La infraestructura es efímera y está pensada para estudio, no para producción.*
