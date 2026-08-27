@@ -17,3 +17,10 @@ module "security_groups" {
   allowed_api_cidr = var.allowed_api_cidr
   tags             = local.common_tags
 }
+
+module "iam" {
+  source = "../../modules/iam"
+
+  name_prefix       = "${local.project}-${local.environment}"
+  tags              = local.common_tags
+}
