@@ -1,4 +1,4 @@
-# dgarcred-aws-cka-lab
+# cka-aws-lab
 
 Laboratorio en AWS para preparar la certificación **CKA (Certified Kubernetes Administrator)**.
 Levanta un clúster de Kubernetes con **kubeadm** sobre instancias EC2, provisionado con **Terraform** (modular, por entornos) y operado con un **Makefile** que automatiza el ciclo de vida completo.
