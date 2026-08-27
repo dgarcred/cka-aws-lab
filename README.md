@@ -256,10 +256,11 @@ kubectl get nodes -o wide   # esperar a que todos estén Ready
 > Si abres el API server (6443) a tu IP para usar `kubectl` en local, añade `--apiserver-cert-extra-sans=<IP_PUBLICA_MASTER>` al `kubeadm init`.
 
 ### Puertos de Kubernetes (referencia)
+
 En este lab todos quedan cubiertos por la regla *allow-all* intra-SG, pero conviene conocerlos para el examen:
 
 | Componente | Puerto(s) |
-|---|---|
+| --- | --- |
 | API server | 6443 |
 | etcd | 2379–2380 |
 | kubelet | 10250 |
