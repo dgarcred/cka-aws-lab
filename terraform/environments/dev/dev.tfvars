@@ -1,2 +1,13 @@
 # global
 aws_region = "eu-north-1"
+
+# vpc module
+vpc_cidr           = "10.0.0.0/16"
+public_subnet_cidr = "10.0.1.0/24"
+
+# security-groups module
+# Uncomment and set YOUR public IP in /32 if you want remote SSH or kubectl access.
+# If you leave them commented out (null), access is only available through SSM Session Manager,
+# and kubectl can only be used from the master node.
+# allowed_ssh_cidr = "X.X.X.X/32"
+# allowed_api_cidr = "X.X.X.X/32"
