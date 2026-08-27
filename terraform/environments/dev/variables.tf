@@ -36,3 +36,45 @@ variable "allowed_api_cidr" {
   type        = string
   default     = null
 }
+
+# ec2 module variables
+variable "master_count" {
+  description = "Number of master nodes"
+  type        = number
+}
+
+variable "master_instance_type" {
+  description = "EC2 instance type for the master node"
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "worker_count" {
+  description = "Number of worker nodes"
+  type        = number
+  default     = 1
+}
+
+variable "worker_instance_type" {
+  description = "EC2 instance type for the worker nodes"
+  type        = string
+  default     = "t3.small"
+}
+
+variable "key_name" {
+  description = "Nombre de un EC2 key pair existente para SSH. null = sin clave (acceso por SSM)"
+  type        = string
+  default     = null
+}
+
+variable "kubernetes_version" {
+  description = "Minor de Kubernetes para el repo pkgs.k8s.io (ej. v1.35)"
+  type        = string
+  default     = "v1.35"
+}
+
+variable "root_volume_size" {
+  description = "Tamaño del disco raíz en GiB (el default de Ubuntu, 8 GiB, se queda corto para k8s)"
+  type        = number
+  default     = 30
+}

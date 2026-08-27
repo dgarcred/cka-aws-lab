@@ -11,3 +11,12 @@ public_subnet_cidr = "10.0.1.0/24"
 # and kubectl can only be used from the master node.
 # allowed_ssh_cidr = "X.X.X.X/32"
 # allowed_api_cidr = "X.X.X.X/32"
+
+# ec2 module
+master_count         = 1
+master_instance_type = "t3.medium"
+worker_count         = 2
+worker_instance_type = "t3.small"
+kubernetes_version   = "v1.35"
+root_volume_size     = 30
+# key_name           = "mi-keypair"   # opcional, solo si quieres SSH con clave
