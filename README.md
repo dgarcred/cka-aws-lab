@@ -214,7 +214,7 @@ Flujo típico de una sesión de práctica:
 ```bash
 cd terraform
 
-aws sso login --profile cka-lab   # 1. autenticarse
+aws sso login --profile default   # 1. autenticarse
 make init                         # 2. init (resuelve el bucket dinámicamente)
 make plan                         # 3. revisar el plan
 make apply                        # 4. crear la infraestructura
@@ -316,5 +316,102 @@ Al ser un lab de estudio, el coste se controla activamente:
 - El clúster se instala a mano con `kubeadm` **de forma deliberada**: la infra se automatiza, pero operar el clúster es la habilidad que certifica el CKA.
 
 ---
+
+## Resumen de comandos para arrancar el laboratorio
+
+```bash
+# EN WSL
+make sso-login
+make init
+make plan
+make apply
+make ec2-describe-instances
+make ssm-describe-instance-information
+
+# EN EL CONTROL PLANE:
+make ssm-connect-master-1
+# Comprobaciones
+sudo systemctl status containerd --no-pager # activo
+sudo systemctl status kubelet --no-pager # con errores porque no existe el /etc/kubernetes/kubelet.conf
+sudo journalctl -u kubelet -n 30 --no-pager # comprobar los errores
+swapon --show # no debería devolver nada
+lsmod | grep -E 'overlay|br_netfilter' # se debería ver overlay y br_netfilter
+sysctl net.ipv4.ip_forward # debe devolver 1
+sysctl net.bridge.bridge-nf-call-iptables # debe devolver 1
+sudo systemctl is-active containerd # debe devolver active
+kubeadm version
+kubelet --version
+kubectl version --client
+hostname && hostname -I && ip route get 8.8.8.8
+
+# Inicializar kubernetes
+sudo kubeadm init --pod-network-cidr=192.168.0.0/16
+# > Si abres el API server (6443) a tu IP para usar `kubectl` en local, añade `--apiserver-cert-extra-sans=<IP_PUBLICA_MASTER>` al `kubeadm init`.
+
+# kubeconfig para el usuario
+mkdir -p $HOME/.kube && sudo cp /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+kubectl get nodes # estado NotReady porque todavía no hay CNI
+kubectl get pods -A
+
+# CNI (Calico) — comprobar la versión estable en la doc de calico
+# > El pod CIDR `192.168.0.0/16` (default de Calico) no colisiona con la VPC `10.0.0.0/16`.
+kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.32.1/manifests/calico.yaml
+kubectl get pods -A
+kubectl get nodes -o wide # nodo maestro debería pasar a Ready
+kubectl get pods -n kube-system -o wide # comprobar que los pods de calico están running
+
+# Comando de unión para los workers
+kubeadm token create --print-join-command
+exit
+
+# EN CADA WORKER:
+make ssm-connect-worker-x
+# Comprobaciones
+sudo systemctl is-active containerd
+sudo systemctl is-active kubelet
+swapon --show
+kubeadm version
+ip route
+ping -c 3 <MASTER_PRIVATE_IP>
+
+# Ejecutar el comando sudo kubeadm join que me dio el master
+sudo kubeadm join ...
+sudo systemctl status kubelet --no-pager
+sudo journalctl -u kubelet -n 50 --no-pager
+exit
+
+# EN EL CONTROL PLANE
+make ssm-connect-master-1
+kubectl get nodes -o wide
+kubectl cluster-info
+
+# Probar NGINX
+kubectl create deployment nginx --image=nginx
+kubectl get deployments
+kubectl get pods -o wide
+kubectl expose deployment nginx --port=80 --type=ClusterIP
+kubectl get svc
+kubectl describe deployment nginx
+kubectl delete deployment nginx
+kubectl delete service nginx
+
+# Próximos pasos:
+# WSL
+#  │
+#  │ kubectl
+#  │
+#  ▼
+# localhost:6443
+#  │
+#  │ SSM port forwarding
+#  ▼
+# EC2 control-plane:6443
+#  │
+#  ▼
+# kube-apiserver
+#
+# sin abrir 6443 a Internet y sin copiar admin.conf de forma insegura
+```
 
 *Proyecto personal de laboratorio. La infraestructura es efímera y está pensada para estudio, no para producción.*
