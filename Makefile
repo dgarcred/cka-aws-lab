@@ -9,9 +9,6 @@ PROJECT 	:= cka-lab
 ENV        ?= dev
 TF_DIR     := terraform/environments/$(ENV)
 
-MASTER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json master_nodes | jq -r 'to_entries[0].value.id')
-WORKER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[0].value.id')
-WORKER_2_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[1].value.id')
 
 export AWS_PROFILE := $(PROFILE)
 
@@ -83,6 +80,7 @@ ssm-describe-instance-information:
 
 ssm-connect-master-1:
 	echo "Connecting to master node with ID: $(MASTER_1_ID)"
+	MASTER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json master_nodes | jq -r 'to_entries[0].value.id')
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \
@@ -90,6 +88,7 @@ ssm-connect-master-1:
 
 ssm-connect-worker-1:
 	echo "Connecting to worker node with ID: $(WORKER_1_ID)"
+	WORKER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[0].value.id')
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \
@@ -97,6 +96,7 @@ ssm-connect-worker-1:
 
 ssm-connect-worker-2:
 	echo "Connecting to worker node with ID: $(WORKER_2_ID)"
+	WORKER_2_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[1].value.id')
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \

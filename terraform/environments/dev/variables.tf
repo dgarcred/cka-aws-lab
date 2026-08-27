@@ -37,6 +37,12 @@ variable "allowed_api_cidr" {
   default     = null
 }
 
+variable "allowed_nodeport_cidr" {
+  description = "CIDR allowed for NodePort Services 30000-32767 (IP in /32). null = no access from outside"
+  type        = string
+  default     = null
+}
+
 # iam module
 variable "enable_cloudwatch" {
   description = "Adjunta la policy del CloudWatch agent y despliega el módulo cloudwatch"

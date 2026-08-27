@@ -42,6 +42,18 @@ resource "aws_vpc_security_group_ingress_rule" "api" {
   description       = "Kubernetes API server from admin IP"
 }
 
+# NodePort Services (30000-32767) from your IP for remote access to NodePort services (only if allowed_nodeport_cidr != null)
+resource "aws_vpc_security_group_ingress_rule" "nodeport" {
+  count = var.allowed_nodeport_cidr == null ? 0 : 1
+
+  security_group_id = aws_security_group.cluster.id
+  cidr_ipv4         = var.allowed_nodeport_cidr
+  from_port         = 30000
+  to_port           = 32767
+  ip_protocol       = "tcp"
+  description       = "Kubernetes NodePort Services from admin IP"
+}
+
 # Open egress (download containerd, kubeadm, images, CNI manifests...)
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.cluster.id

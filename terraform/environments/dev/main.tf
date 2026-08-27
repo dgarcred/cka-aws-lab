@@ -11,11 +11,12 @@ module "vpc" {
 module "security_groups" {
   source = "../../modules/security-groups"
 
-  name_prefix      = "${local.project}-${local.environment}"
-  vpc_id           = module.vpc.vpc_id
-  allowed_ssh_cidr = var.allowed_ssh_cidr
-  allowed_api_cidr = var.allowed_api_cidr
-  tags             = local.common_tags
+  name_prefix           = "${local.project}-${local.environment}"
+  vpc_id                = module.vpc.vpc_id
+  allowed_ssh_cidr      = var.allowed_ssh_cidr
+  allowed_api_cidr      = var.allowed_api_cidr
+  allowed_nodeport_cidr = var.allowed_nodeport_cidr
+  tags                  = local.common_tags
 }
 
 module "iam" {

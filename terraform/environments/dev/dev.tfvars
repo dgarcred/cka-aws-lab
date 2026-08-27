@@ -11,6 +11,7 @@ public_subnet_cidr = "10.0.1.0/24"
 # and kubectl can only be used from the master node.
 # allowed_ssh_cidr = "X.X.X.X/32"
 # allowed_api_cidr = "X.X.X.X/32"
+allowed_nodeport_cidr = "80.39.254.165/32"
 
 # ec2 module
 master_count         = 1
