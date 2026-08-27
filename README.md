@@ -386,6 +386,10 @@ make ssm-connect-master-1
 kubectl get nodes -o wide
 kubectl cluster-info
 
+# Etiquetar workers
+kubectl label node cka-lab-dev-worker-1 node-role.kubernetes.io/worker=""
+kubectl label node cka-lab-dev-worker-2 node-role.kubernetes.io/worker=""
+
 # Probar NGINX
 kubectl create deployment nginx --image=nginx
 kubectl get deployments
