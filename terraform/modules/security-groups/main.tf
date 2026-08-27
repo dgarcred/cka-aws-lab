@@ -1,8 +1,3 @@
-# A single Security Group for all cluster nodes.
-# Lab pattern: unrestricted traffic BETWEEN nodes (self-reference) plus optional SSH/API access from your IP.
-# Uses the dedicated aws_vpc_security_group_(ingress|egress)_rule resources
-# (recommended since AWS Provider v5; they replace inline rules and aws_security_group_rule).
-
 resource "aws_security_group" "cluster" {
   name_prefix = "${var.name_prefix}-cluster-"
   description = "Kubernetes cluster nodes - CKA lab"

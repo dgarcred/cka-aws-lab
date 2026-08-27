@@ -1,7 +1,3 @@
-# modules/iam/main.tf
-# Role + instance profile for nodes.
-# Attaches AmazonSSMManagedInstanceCore -> access via Session Manager without SSH keys.
-
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -22,6 +18,13 @@ resource "aws_iam_role" "node" {
 resource "aws_iam_role_policy_attachment" "ssm" {
   role       = aws_iam_role.node.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_role_policy_attachment" "cloudwatch" {
+  count = var.enable_cloudwatch ? 1 : 0
+
+  role       = aws_iam_role.node.name
+  policy_arn = "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
 }
 
 resource "aws_iam_instance_profile" "node" {

@@ -37,7 +37,14 @@ variable "allowed_api_cidr" {
   default     = null
 }
 
-# ec2 module variables
+# iam module
+variable "enable_cloudwatch" {
+  description = "Adjunta la policy del CloudWatch agent y despliega el módulo cloudwatch"
+  type        = bool
+  default     = false
+}
+
+# ec2 module
 variable "master_count" {
   description = "Number of master nodes"
   type        = number
@@ -77,4 +84,11 @@ variable "root_volume_size" {
   description = "Tamaño del disco raíz en GiB (el default de Ubuntu, 8 GiB, se queda corto para k8s)"
   type        = number
   default     = 30
+}
+
+# cloudwatch module
+variable "log_retention_days" {
+  description = "Retención de los logs de CloudWatch en días"
+  type        = number
+  default     = 7
 }

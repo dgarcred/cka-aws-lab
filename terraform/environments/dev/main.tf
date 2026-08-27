@@ -21,8 +21,9 @@ module "security_groups" {
 module "iam" {
   source = "../../modules/iam"
 
-  name_prefix = "${local.project}-${local.environment}"
-  tags        = local.common_tags
+  name_prefix       = "${local.project}-${local.environment}"
+  enable_cloudwatch = var.enable_cloudwatch
+  tags              = local.common_tags
 }
 
 module "ec2" {
@@ -42,4 +43,14 @@ module "ec2" {
   kubernetes_version   = var.kubernetes_version
   root_volume_size     = var.root_volume_size
   tags                 = local.common_tags
+}
+
+module "cloudwatch" {
+  source = "../../modules/cloudwatch"
+  count  = var.enable_cloudwatch ? 1 : 0
+
+  name_prefix        = "${local.project}-${local.environment}"
+  instance_ids       = module.ec2.instance_ids
+  log_retention_days = var.log_retention_days
+  tags               = local.common_tags
 }

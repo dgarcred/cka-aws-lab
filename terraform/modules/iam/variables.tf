@@ -3,6 +3,11 @@ variable "name_prefix" {
   type        = string
 }
 
+variable "enable_cloudwatch" {
+  description = "Si true, adjunta CloudWatchAgentServerPolicy al rol"
+  type        = bool
+}
+
 variable "tags" {
   description = "Tags comunes"
   type        = map(string)

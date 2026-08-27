@@ -20,3 +20,7 @@ worker_instance_type = "t3.small"
 kubernetes_version   = "v1.35"
 root_volume_size     = 30
 # key_name           = "mi-keypair"   # opcional, solo si quieres SSH con clave
+
+# cloudwatch module
+enable_cloudwatch  = false
+log_retention_days = 7
