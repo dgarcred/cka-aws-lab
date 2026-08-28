@@ -68,7 +68,8 @@ start:
 # --- AWS SSO/SSM COMMANDS ---
 sso-login:
 	echo "Logging in to AWS SSO for profile: $(PROFILE)"
-	aws sso login --profile $(PROFILE)
+	aws sso login \
+		--profile $(PROFILE) 
 
 ssm-describe-instance-information:
 	echo "Describing instance information for profile: $(PROFILE) in region: $(REGION)"
