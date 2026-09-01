@@ -69,7 +69,7 @@ start:
 sso-login:
 	echo "Logging in to AWS SSO for profile: $(PROFILE)"
 	aws sso login \
-		--profile $(PROFILE) 
+		--profile $(PROFILE)
 
 ssm-describe-instance-information:
 	echo "Describing instance information for profile: $(PROFILE) in region: $(REGION)"
@@ -80,25 +80,22 @@ ssm-describe-instance-information:
 		--output table
 
 ssm-connect-master-1:
-	echo "Connecting to master node with ID: $(MASTER_1_ID)"
-	MASTER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json master_nodes | jq -r 'to_entries[0].value.id')
+	echo "Connecting to master node 1"
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \
-		--target $(MASTER_1_ID)
+		--target $(shell terraform -chdir=$(TF_DIR) output -json master_nodes | jq -r 'to_entries[0].value.id')
 
 ssm-connect-worker-1:
-	echo "Connecting to worker node with ID: $(WORKER_1_ID)"
-	WORKER_1_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[0].value.id')
+	echo "Connecting to worker node 1"
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \
-		--target $(WORKER_1_ID)
+		--target $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[0].value.id')
 
 ssm-connect-worker-2:
-	echo "Connecting to worker node with ID: $(WORKER_2_ID)"
-	WORKER_2_ID := $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[1].value.id')
+	echo "Connecting to worker node 2"
 	aws ssm start-session \
 		--profile $(PROFILE) \
 		--region $(REGION) \
-		--target $(WORKER_2_ID)
+		--target $(shell terraform -chdir=$(TF_DIR) output -json worker_nodes | jq -r 'to_entries[1].value.id')
