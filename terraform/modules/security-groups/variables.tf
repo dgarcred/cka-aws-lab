@@ -18,9 +18,9 @@ variable "allowed_api_cidr" {
   type        = string
 }
 
-variable "allowed_nodeport_cidr" {
-  description = "CIDR permitido para NodePort Services 30000-32767. null = no se crea la regla"
-  type        = string
+variable "allowed_nodeport_cidrs" {
+  description = "CIDRs permitidos para NodePort Services 30000-32767. null = no se crea la regla"
+  type        = list(string)
 }
 
 variable "tags" {

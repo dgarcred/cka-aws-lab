@@ -37,9 +37,9 @@ variable "allowed_api_cidr" {
   default     = null
 }
 
-variable "allowed_nodeport_cidr" {
-  description = "CIDR allowed for NodePort Services 30000-32767 (IP in /32). null = no access from outside"
-  type        = string
+variable "allowed_nodeport_cidrs" {
+  description = "CIDRs allowed for NodePort Services 30000-32767 (IP in /32). null = no access from outside"
+  type        = list(string)
   default     = null
 }
 

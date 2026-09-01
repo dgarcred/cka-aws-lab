@@ -42,12 +42,12 @@ resource "aws_vpc_security_group_ingress_rule" "api" {
   description       = "Kubernetes API server from admin IP"
 }
 
-# NodePort Services (30000-32767) from your IP for remote access to NodePort services (only if allowed_nodeport_cidr != null)
+# NodePort Services (30000-32767) from your IP for remote access to NodePort services (only if allowed_nodeport_cidrs != null)
 resource "aws_vpc_security_group_ingress_rule" "nodeport" {
-  count = var.allowed_nodeport_cidr == null ? 0 : 1
+  for_each = toset(var.allowed_nodeport_cidrs)
 
   security_group_id = aws_security_group.cluster.id
-  cidr_ipv4         = var.allowed_nodeport_cidr
+  cidr_ipv4         = each.value
   from_port         = 30000
   to_port           = 32767
   ip_protocol       = "tcp"
