@@ -70,7 +70,59 @@ etcdctl put
 
 ### Kube API Server
 
+Los comandos `kubectl` se ejecutan contra el kube-apiserver. Este primero autentica la solicitud y luego la valida. Luego, recupera los datos del clúster etcd y responde con los datos solicitados.
+
+Realmente no es necesario utilizar el kubectl: se puede interactuar directamente con el api-server.
+
+Es el único componente que interactúa directamente con el etcd.
+
+Si se instala el clúster con kubeadm, kube-apiserver se despliega como pods en el namespace kube-system.
+
+Si se instala desde cero, se pueden ver las opciones que se han utilizado a la hora de desplegar el kube-apiserver listando el archivo: `/etc/systemd/system/kube-apiserver.service`. También: `ps -aux | grep kube-apiserver`
+
+Flujo de comunicación a través de kube-apiserver: (ejemplo: creación de un pod)
+
+1. El kube-apiserver crea un Pod sin asignárselo a ningún nodo.
+2. El kube-apiserver actualiza la información en el servidor ETCD.
+3. El kube-apiserver informa al usuario de que el Pod ha sido creado.
+4. El kube-scheduler continuamente observa al kube-apiserver, y se da cuenta de que hay un Pod sin asignar a ningún Nodo.
+5. El kube-scheduler identifica el nodo adecuado donde colocar el Pod y se lo dice al kube-apiserver.
+6. El kube-apiserver actualiza la información en el ETCD clúster y le pasa la información al Kubelet del nodo elegido por el scheduler.
+7. El kubelet crea el pod en el nodo y le dice al container runtime engine (ContainerD, etc.) que despliegue la imagen correspondiente.
+8. El kubelet le dice al kube-apiserver que esto se ha realizado con éxito, y este lo guarda en el ETCD clúster.
+
+El kube-apiserver está en el medio de todo: cada cambio que tiene lugar en el clúster pasa por el kube-apiserver.
+
+Responsabilidades del kube-apiserver:
+
+- Autenticación de usuarios y validación de solicitudes.
+- Gestionar los datos en el clúster ETCD (listar, actualizar, etc.)
+
+Los demás componentes utilizan al apiserver para crear gestionar recursos en sus respectivas áreas, estos son: scheduler, controller, kubelet.
+
 ### Kube Controller Manager
+
+Gestiona varios controladores en el clúster.
+
+Monitoriza continuamente varios componentes dentro del clúster, y trabaja para llevar todo el sistema al estado de funcionamiento deseado.
+
+- **node-controller**: monitoriza continuamente el estado de los nodos y toma acciones cuando lo considera necesario. Utiliza al kube-apiserver para todo esto. Cada 5 segundos analiza el estado de los nodos, y se espera 40 segundos antes de marcar un nodo como Unreachable. Tras esto, espera 5 minutos antes de evictar pods: si tienen replicaset, los creará en los nodos sanos.
+
+- **replication-controller**: monitoriza continuamente el estado de las réplicas de cada ReplicaSet, y se asegura de que siempre estén presentes ese número de pods. Si un pod muere, crea otro.
+
+Cada tipo de objeto en Kubernetes tiene su propio Controller Manager (Deployments, PVCs, etc.), y todos se encuentran dentro del pod `kube-controller-manager`.
+
+Si se instala sin kubeadm, se puede especificar el listado de controllers activos.
+
+Se puede personalizar los timeouts definidos antes:
+
+- node-monitor-period=5s (default) - cada cuanto tiempo se comprueba el estado de los nodos
+- node-monitor-grace-period=40s (default) - cuantos segundos esperar antes de marcar el nodo como Unreachable tras detectar que está en NotReady
+- pod-eviction-timeout=5m0s (default) - cuanto esperar antes de evictar pods de un nodo unreachable.
+
+Si se instala con kubeadm, se puede ver la configuración utilizada, en el archivo `/etc/kubernetes/manifests/kube-controller-manager.yaml`, y el pod en el namespace kube-system.
+
+Si se instala sin kubeadm, analizar el servicio: `cat /etc/systemd/system/kube-controller-manager.service`
 
 ### Kube Scheduler
 
