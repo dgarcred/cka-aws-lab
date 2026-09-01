@@ -51,6 +51,7 @@ En tu caso, el riesgo no es saber Kubernetes: es sobre-optimizar la respuesta. E
 **Explicación.** Un clúster se divide en **control plane** (el cerebro) y **worker nodes** (donde corren las cargas). El control plane expone la API declarativa y ejecuta los bucles de reconciliación que llevan el estado actual hacia el estado deseado guardado en etcd.
 
 Componentes del control plane:
+
 - **kube-apiserver**: única puerta de entrada. Todo (kubectl, controllers, kubelet) habla con la API. Autentica, autoriza (RBAC), pasa por admission controllers y persiste en etcd.
 - **etcd**: base de datos clave-valor distribuida (Raft). Única fuente de verdad del estado del clúster.
 - **kube-scheduler**: decide en qué nodo va cada Pod nuevo (sin asignar). No lo arranca, solo escribe `nodeName`.
@@ -58,6 +59,7 @@ Componentes del control plane:
 - **cloud-controller-manager** (opcional): integra con el proveedor cloud (LoadBalancers, rutas, nodos).
 
 Componentes del worker:
+
 - **kubelet**: agente del nodo. Recibe PodSpecs, habla con el runtime vía CRI, gestiona el ciclo de vida y las probes, reporta estado.
 - **kube-proxy**: implementa Services a nivel de red (iptables/IPVS). Programa reglas para el VIP del Service.
 - **container runtime**: containerd (o CRI-O). Ejecuta los contenedores.
@@ -71,6 +73,7 @@ Componentes del worker:
 **Explicación.** Desde Kubernetes **1.24 se eliminó dockershim**: el kubelet ya no habla con Docker Engine. El runtime por defecto es **containerd** (implementa la interfaz **CRI**). Docker como herramienta de build sigue existiendo, pero no es el runtime del clúster.
 
 Herramientas que debes distinguir:
+
 - **`crictl`**: CLI de depuración que habla CRI directamente (containerd/CRI-O). Es la herramienta "oficial" para el examen cuando kubectl no basta (p.ej. contenedor que no llega a Pod).
 - **`nerdctl`**: CLI con UX tipo Docker sobre containerd.
 - **`ctr`**: CLI de bajo nivel de containerd (namespaces distintos, poco amigable).
@@ -93,6 +96,7 @@ crictl inspect <id>
 **Explicación.** Almacén clave-valor distribuido que guarda TODO el estado del clúster bajo el prefijo `/registry`. Usa consenso **Raft**; necesita quórum (mayoría) → número **impar** de miembros (3, 5, 7). Puertos: **2379** (cliente) y **2380** (peer).
 
 Ubicaciones clave en kubeadm:
+
 - Manifiesto: `/etc/kubernetes/manifests/etcd.yaml`
 - Datos: `/var/lib/etcd`
 - Certificados: `/etc/kubernetes/pki/etcd/` (`ca.crt`, `server.crt`, `server.key`)
@@ -140,6 +144,7 @@ Config: `/etc/kubernetes/manifests/kube-controller-manager.yaml`. Flags relevant
 **Explicación.** Agente por nodo. No se instala vía kubeadm como pod: es un **servicio systemd**. Registra el nodo, recibe PodSpecs (de la API o de `/etc/kubernetes/manifests` para static pods), habla con containerd vía CRI, ejecuta probes, monta volúmenes y reporta estado.
 
 Depuración de nodo:
+
 ```bash
 systemctl status kubelet
 journalctl -u kubelet -f
@@ -163,6 +168,7 @@ cat /etc/kubernetes/kubelet.conf   # kubeconfig del kubelet
 **Explicación.** Unidad mínima de despliegue. Uno o más contenedores que comparten red (misma IP y puertos) y pueden compartir volúmenes. Efímeros por diseño.
 
 Imperativos esenciales (velocidad de examen):
+
 ```bash
 k run nginx --image=nginx                      # pod directo
 k run nginx --image=nginx $do > pod.yaml       # generar YAML
@@ -202,6 +208,7 @@ k edit deployment web
 ### Services
 
 **Explicación.** IP virtual estable + DNS para un conjunto de Pods (seleccionados por labels), con balanceo. Tipos:
+
 - **ClusterIP** (default): accesible solo dentro del clúster.
 - **NodePort**: abre un puerto (**30000-32767**) en todos los nodos.
 - **LoadBalancer**: pide un LB al cloud (encima de NodePort).
@@ -271,6 +278,7 @@ k label pod nginx tier-           # eliminar label
 ### Taints and Tolerations
 
 **Explicación.** **Taints** en nodos repelen Pods; **tolerations** en Pods permiten tolerar un taint. Mecanismo de *repulsión* (no de atracción). Efectos:
+
 - `NoSchedule`: no programa Pods sin toleration.
 - `PreferNoSchedule`: evita, pero no garantiza.
 - `NoExecute`: además **desaloja** Pods existentes sin toleration.
@@ -299,6 +307,7 @@ tolerations:
 ```bash
 k label node node01 disktype=ssd
 ```
+
 ```yaml
 spec:
   nodeSelector:
@@ -310,6 +319,7 @@ spec:
 ### Node Affinity
 
 **Explicación.** Versión expresiva del nodeSelector. Dos tipos:
+
 - `requiredDuringSchedulingIgnoredDuringExecution`: **duro** (si no casa, Pending).
 - `preferredDuringSchedulingIgnoredDuringExecution`: **blando** (con peso; si no casa, igual programa).
 
@@ -382,6 +392,7 @@ value: 1000000
 preemptionPolicy: PreemptLowerPriority   # o Never
 globalDefault: false
 ```
+
 Referencia en el Pod: `spec.priorityClassName: high-priority`. Clases del sistema: `system-cluster-critical`, `system-node-critical`.
 
 **Tip CKA.** Valores altos reservados para el sistema. `preemptionPolicy: Never` = alta prioridad para colas, pero sin desalojar a otros.
@@ -498,7 +509,9 @@ k create secret generic db --from-literal=PASSWORD=1234
 k create secret docker-registry regcred --docker-server=... --docker-username=... --docker-password=...
 k create secret tls tls-cert --cert=path.crt --key=path.key
 ```
+
 Consumo:
+
 ```yaml
 envFrom:
 - configMapRef: {name: app-cfg}
@@ -568,6 +581,7 @@ spec:
 ### Self Healing Applications
 
 **Explicación.** La auto-reparación viene de los controllers (ReplicaSet recrea Pods caídos) y de las **probes**:
+
 - **livenessProbe**: si falla, el kubelet **reinicia** el contenedor.
 - **readinessProbe**: si falla, el Pod se saca de los Endpoints del Service (no recibe tráfico) pero **no** se reinicia.
 - **startupProbe**: para apps de arranque lento; desactiva liveness/readiness hasta que pasa.
@@ -580,6 +594,7 @@ livenessProbe:
 readinessProbe:
   exec: {command: ["cat","/tmp/ready"]}
 ```
+
 Métodos: `httpGet`, `tcpSocket`, `exec`, `grpc`.
 
 **Tip CKA.** Distinción clave y muy preguntada: **liveness reinicia, readiness quita del balanceo**. Un Service sin endpoints puede deberse a readiness fallando. Ajustar `initialDelaySeconds`/`failureThreshold` es respuesta típica.
@@ -589,6 +604,7 @@ Métodos: `httpGet`, `tcpSocket`, `exec`, `grpc`.
 ### Autoscaling
 
 **Explicación.**
+
 - **HPA (Horizontal Pod Autoscaler)**: ajusta el nº de réplicas según métricas (CPU/mem vía metrics-server, o custom). Recurso `autoscaling/v2`.
 - **VPA (Vertical Pod Autoscaler)**: ajusta requests/limits (add-on, no core).
 - **Cluster Autoscaler**: añade/quita nodos (cloud).
@@ -597,6 +613,7 @@ Métodos: `httpGet`, `tcpSocket`, `exec`, `grpc`.
 k autoscale deployment web --min=2 --max=10 --cpu-percent=70
 k get hpa
 ```
+
 ```yaml
 # autoscaling/v2 con métrica de memoria
 metrics:
@@ -632,6 +649,7 @@ k uncordon node01                                # vuelve a aceptar Pods
 ### Kubernetes Releases
 
 **Explicación.** Versionado **semver**: `v1.MINOR.PATCH`. Nueva minor ~cada 3-4 meses. Todos los componentes core comparten el número. **Version skew** admitido (clave para upgrades):
+
 - **kube-apiserver**: la referencia (el más nuevo).
 - **kubelet**: hasta **3 minors por debajo** del apiserver (N-3 en versiones recientes), nunca por encima.
 - **kube-controller-manager/scheduler**: 1 por debajo del apiserver.
@@ -646,6 +664,7 @@ k uncordon node01                                # vuelve a aceptar Pods
 **Explicación.** Secuencia con kubeadm. Se actualiza **primero el control plane**, después cada worker, drenando cada nodo.
 
 Control plane:
+
 ```bash
 # 1. Actualizar el binario kubeadm
 apt-get update && apt-get install -y kubeadm=1.34.x-*
@@ -661,7 +680,9 @@ apt-get install -y kubelet=1.34.x-* kubectl=1.34.x-*
 systemctl daemon-reload && systemctl restart kubelet
 k uncordon controlplane
 ```
+
 Workers (uno a uno, desde el control plane o por SSH):
+
 ```bash
 k drain node01 --ignore-daemonsets
 # en el worker:
@@ -678,6 +699,7 @@ k uncordon node01
 ### Backup and Restore Methods
 
 **Explicación.** Dos enfoques:
+
 1. **Backup declarativo de recursos**: `kubectl get all -A -o yaml > backup.yaml` (o Velero). Guarda objetos, no el estado interno de etcd.
 2. **Snapshot de etcd** (el que importa en el examen): copia binaria consistente del datastore.
 
@@ -706,7 +728,9 @@ ETCDCTL_API=3 etcdutl snapshot restore /opt/snapshot.db \
 # (forma antigua, aún puede aparecer)
 ETCDCTL_API=3 etcdctl snapshot restore /opt/snapshot.db --data-dir=/var/lib/etcd-restore
 ```
+
 Después, apunta etcd al nuevo data-dir editando el manifiesto:
+
 ```bash
 # En /etc/kubernetes/manifests/etcd.yaml:
 #  - cambia --data-dir a /var/lib/etcd-restore
@@ -742,11 +766,13 @@ Estrategias: client certs (CN=usuario, O=grupo), static token file, OIDC, webhoo
 **Explicación.** Todo el plano de control usa TLS mutuo. La **CA del clúster** (`/etc/kubernetes/pki/ca.crt`, `ca.key`) firma los certificados de servidor (apiserver) y cliente (kubelets, admin, controller-manager, scheduler). etcd tiene su **propia CA** (`/etc/kubernetes/pki/etcd/`).
 
 Certificados típicos:
+
 - Servidor: `apiserver.crt`, `etcd/server.crt`.
 - Cliente: `apiserver-kubelet-client.crt`, `admin.conf`.
 - Claves de firma de ServiceAccounts: `sa.key`/`sa.pub`.
 
 Inspección:
+
 ```bash
 openssl x509 -in /etc/kubernetes/pki/apiserver.crt -text -noout
 # Comprueba fechas (Validity), CN, SAN, Issuer
@@ -766,6 +792,7 @@ openssl req -new -key juan.key -out juan.csr -subj "/CN=juan/O=dev"
 # 2. Codifica el CSR en base64 (sin saltos)
 cat juan.csr | base64 -w 0
 ```
+
 ```yaml
 apiVersion: certificates.k8s.io/v1
 kind: CertificateSigningRequest
@@ -775,6 +802,7 @@ spec:
   signerName: kubernetes.io/kube-apiserver-client
   usages: ["client auth"]
 ```
+
 ```bash
 k apply -f csr.yaml
 k get csr
@@ -834,6 +862,7 @@ k create rolebinding dev-reader-bind --role=dev-reader --user=juan -n dev
 # a un ServiceAccount:
 k create rolebinding sa-bind --role=dev-reader --serviceaccount=dev:builder -n dev
 ```
+
 ```yaml
 rules:
 - apiGroups: [""]           # core
@@ -867,6 +896,7 @@ k create serviceaccount builder -n dev
 k create token builder -n dev
 # Secret de token de larga duración (solo si lo necesitas explícitamente):
 ```
+
 ```yaml
 # En el Pod:
 spec:
@@ -887,6 +917,7 @@ k create secret docker-registry regcred \
   --docker-server=registry.example.com \
   --docker-username=user --docker-password=pass --docker-email=e@x.com
 ```
+
 ```yaml
 spec:
   imagePullSecrets:
@@ -941,6 +972,7 @@ spec:
 ```
 
 **Tip CKA (matices que suspenden).**
+
 - `podSelector: {}` = **todos** los Pods del namespace. `{}` vacío en `from` = cualquier origen.
 - **Cuidado con la coma/guion**: `podSelector` y `namespaceSelector` en el **mismo** elemento de `from` (mismo guion) = AND (Pod frontend **en** ns prod). En elementos separados (dos guiones) = OR.
 - Declarar `policyTypes: [Egress]` sin reglas egress = **bloquea todo el egreso** (incluido DNS → apps rotas). Recuerda permitir DNS (puerto 53 a kube-system) en políticas egress.
@@ -1024,6 +1056,7 @@ spec:
   resources: {requests: {storage: 500Mi}}
   storageClassName: manual
 ```
+
 ```yaml
 # En el Pod:
 volumes:
@@ -1062,7 +1095,13 @@ allowVolumeExpansion: true
 
 ### Pre-requisite Switching, Routing, Gateways
 
-**Explicación.** Fundamentos Linux que Kubernetes usa por debajo. **Switch** conecta hosts en la misma red L2. **Router** conecta redes distintas. **Gateway** = ruta hacia otras redes (default gateway).
+**Explicación.** Fundamentos Linux que Kubernetes usa por debajo.
+
+**Switch** conecta hosts en la misma red L2.
+
+**Router** conecta redes distintas.
+
+**Gateway** = ruta hacia otras redes (default gateway).
 
 ```bash
 ip link                    # interfaces
@@ -1155,6 +1194,7 @@ iptables -t nat -L | grep <clusterip>   # ver reglas (modo iptables)
 ### DNS in Kubernetes
 
 **Explicación.** CoreDNS da nombres a los Services:
+
 - Service: `<svc>.<ns>.svc.cluster.local` → ClusterIP.
 - Headless: devuelve las IPs de los Pods.
 - Pod (raro): `<ip-con-guiones>.<ns>.pod.cluster.local`.
@@ -1275,6 +1315,7 @@ Topologías: **stacked** (etcd en cada control-plane) o **external** (clúster e
 **Explicación.** Flujo de bootstrap manual (tu lab `dgarcred-aws-cka-lab` es exactamente esto):
 
 **En todos los nodos (prerrequisitos):**
+
 ```bash
 # 1. Swap off (obligatorio)
 swapoff -a && sed -i '/swap/d' /etc/fstab
@@ -1289,6 +1330,7 @@ sysctl --system
 ```
 
 **En el control plane:**
+
 ```bash
 kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=<IP>
 # Configurar kubeconfig del admin
@@ -1298,6 +1340,7 @@ kubectl apply -f <cni.yaml>
 ```
 
 **En los workers:**
+
 ```bash
 kubeadm join <control-plane-ip>:6443 --token <token> --discovery-token-ca-cert-hash sha256:<hash>
 # Si perdiste el comando:
@@ -1327,7 +1370,8 @@ kubeadm token create --print-join-command   # (en el control plane)
 ### Helm Charts
 
 **Explicación.** Estructura:
-```
+
+```text
 mychart/
   Chart.yaml        # nombre, versión, appVersion
   values.yaml       # valores por defecto
@@ -1340,6 +1384,7 @@ mychart/
 ### Working with Helm
 
 **Explicación.** Comandos esenciales:
+
 ```bash
 helm repo add bitnami https://charts.bitnami.com/bitnami
 helm repo update
@@ -1357,6 +1402,7 @@ helm get values myrelease
 ### Lifecycle Management with Helm
 
 **Explicación.** Ciclo de vida de una release:
+
 ```bash
 helm upgrade myrelease bitnami/nginx --set replicaCount=3
 helm rollback myrelease 1          # a la revisión 1
@@ -1379,6 +1425,7 @@ helm uninstall myrelease
 ### Kustomize vs Helm
 
 **Explicación.**
+
 - **Helm**: templating imperativo con variables, packaging/distribución, releases y rollbacks. Mejor para distribuir apps de terceros.
 - **Kustomize**: overlays declarativos sin variables, nativo en kubectl. Mejor para gestionar TUS manifiestos por entorno.
 
@@ -1398,6 +1445,7 @@ kubectl apply -k ./overlays/prod     # renderiza y aplica
 ### The kustomization.yaml file
 
 **Explicación.** Fichero central que declara qué recursos incluir y qué transformaciones aplicar.
+
 ```yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -1429,7 +1477,8 @@ images:
 ### Managing Directories
 
 **Explicación.** Estructura típica base/overlays:
-```
+
+```text
 base/
   kustomization.yaml
   deployment.yaml
@@ -1437,6 +1486,7 @@ overlays/
   dev/    kustomization.yaml   # resources: [../../base] + parches
   prod/   kustomization.yaml
 ```
+
 El overlay referencia la base en `resources`.
 
 **Tip CKA.** El overlay incluye la base y le suma parches. `kubectl apply -k overlays/prod`.
@@ -1444,6 +1494,7 @@ El overlay referencia la base en `resources`.
 ### Common Transformers
 
 **Explicación.** Modifican todos los recursos: `namePrefix`/`nameSuffix`, `namespace`, `commonLabels`, `commonAnnotations`, `replicas`.
+
 ```yaml
 namePrefix: prod-
 commonLabels: {team: platform}
@@ -1457,6 +1508,7 @@ replicas:
 ### Image Transformers
 
 **Explicación.** Cambia imágenes sin editar el Deployment:
+
 ```yaml
 images:
 - name: nginx
@@ -1469,6 +1521,7 @@ images:
 ### Patches
 
 **Explicación.** Dos estilos: **strategic merge** (fragmento YAML que se fusiona) y **JSON 6902** (operaciones add/replace/remove por path).
+
 ```yaml
 patches:
 - target: {kind: Deployment, name: web}
@@ -1489,6 +1542,7 @@ patches:
 ### Components
 
 **Explicación.** Piezas reutilizables (`kind: Component`) que encapsulan un conjunto de recursos+parches activables opcionalmente en varios overlays (p.ej. "habilitar TLS", "habilitar métricas").
+
 ```yaml
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
@@ -1515,6 +1569,7 @@ k exec -it <pod> -- sh        # probar conectividad interna
 ```
 
 **Estados y causas típicas:**
+
 - `Pending`: sin recursos, taint sin toleration, selector/affinity sin match, PVC Pending, o scheduler caído.
 - `ImagePullBackOff`/`ErrImagePull`: imagen/tag inexistente o falta `imagePullSecret`.
 - `CrashLoopBackOff`: la app arranca y muere → `k logs --previous`. Causa: config/env mala, comando erróneo, dependencia caída, liveness demasiado agresiva.
@@ -1540,6 +1595,7 @@ cat /etc/kubernetes/manifests/kube-apiserver.yaml
 ```
 
 **Causas frecuentes:**
+
 - Manifiesto YAML mal editado (indentación, flag erróneo) → el static pod no arranca.
 - Certificado caducado (`kubeadm certs check-expiration`).
 - etcd caído (apiserver no puede persistir).
@@ -1563,6 +1619,7 @@ cat /etc/kubernetes/kubelet.conf
 ```
 
 **Causas frecuentes:**
+
 - kubelet parado/mal configurado → `systemctl restart kubelet`.
 - Runtime (containerd) caído.
 - Certificado del kubelet caducado o CA errónea en `kubelet.conf`.
@@ -1592,6 +1649,7 @@ k -n kube-system logs <kube-proxy-pod>
 ```
 
 **Causas frecuentes:**
+
 - CNI Pods caídos → nodos NotReady / Pods sin IP.
 - CoreDNS caído o Corefile mal → nada resuelve.
 - Service sin endpoints (selector mal, Pods no Ready).
@@ -1636,6 +1694,7 @@ k get pv --sort-by=.spec.capacity.storage
 **Explicación.** Mini-exámenes cronometrados del curso que simulan la presión real. No son teoría: son **drills**. Úsalos para medir velocidad, no solo corrección.
 
 **Cómo aprovecharlos:**
+
 - Cronométrate: objetivo ~5-6 min/tarea de media.
 - Prohíbete escribir YAML a mano donde un imperativo + `$do` sirva.
 - Tras cada lab, apunta qué te frenó (buscar en docs, recordar sintaxis) y crea un atajo/nota.
@@ -1654,12 +1713,15 @@ k get pv --sort-by=.spec.capacity.storage
 - Practica el **flujo de contexto**: `use-context` al inicio de cada tarea.
 
 ### Mock Exam 1
+
 Enfoque sugerido: core concepts, scheduling, pods/deployments/services. Objetivo: cero errores en lo básico (crear/exponer/escalar). Cronométrate.
 
 ### Mock Exam 2
+
 Enfoque: RBAC, storage (PV/PVC/StorageClass), networking (Services/Ingress/NetworkPolicy). Aquí aparecen los recursos de estructura tediosa → practica copiar plantillas de los docs rápido.
 
 ### Mock Exam 3
+
 Enfoque: cluster maintenance (upgrade, etcd backup/restore) y troubleshooting. Las tareas de mayor peso y las que más tiempo consumen. Practica hasta que el backup/restore de etcd y el kubeadm upgrade te salgan sin dudar.
 
 **Tip CKA.** Regla de los mocks: no repitas el simulacro entero hasta haber **entendido y reproducido** cada fallo. Repetir sin analizar solo memoriza respuestas, no construye habilidad.
@@ -1671,6 +1733,7 @@ Enfoque: cluster maintenance (upgrade, etcd backup/restore) y troubleshooting. L
 ### FAQ and Certification Tips
 
 **Logística del examen (2026):**
+
 - Formato: 100% práctico, terminal remota, proctorizado. ~15-20 tareas, **2h**, corte **66%**.
 - **Un reintento gratis** incluido si no apruebas.
 - Incluye **2 sesiones de killer.sh** (actívalas cuando estés casi listo: expiran a los 36h de uso).
@@ -1679,6 +1742,7 @@ Enfoque: cluster maintenance (upgrade, etcd backup/restore) y troubleshooting. L
 - Copy-paste habilitado; `tmux` disponible.
 
 **Los 10 tips de mayor ROI:**
+
 1. **`use-context` en cada tarea.** El error nº1 es resolver en el clúster equivocado.
 2. **`export do="--dry-run=client -o yaml"`** y genera todo con imperativos. No escribas YAML desde cero.
 3. **Prioriza por peso.** Troubleshooting y Cluster Architecture primero; deja Storage para el final si vas justo.
@@ -1691,6 +1755,7 @@ Enfoque: cluster maintenance (upgrade, etcd backup/restore) y troubleshooting. L
 10. **Domina el reloj con Lightning Labs y killer.sh.** La velocidad es la diferencia entre 60% y 80%.
 
 **FAQ:**
+
 - *¿Cuánto estudiar?* Con tu base (K8s/OpenShift, homelab K3s), 4-6 semanas de práctica intensa deberían bastar. Tu cuello de botella no es el conocimiento, es la **velocidad imperativa** y no sobre-pensar.
 - *¿Validez?* Verifica en la Linux Foundation al inscribirte (el periodo de validez cambió recientemente; en 2026 suele indicarse 2 años).
 - *¿Qué NO entra?* Prometheus/Grafana avanzado, service mesh, operadores de terceros, cloud-specific.
