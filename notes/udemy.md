@@ -106,7 +106,7 @@ Gestiona varios controladores en el clúster.
 
 Monitoriza continuamente varios componentes dentro del clúster, y trabaja para llevar todo el sistema al estado de funcionamiento deseado.
 
-- **node-controller**: monitoriza continuamente el estado de los nodos y toma acciones cuando lo considera necesario. Utiliza al kube-apiserver para todo esto. Cada 5 segundos analiza el estado de los nodos, y se espera 40 segundos antes de marcar un nodo como Unreachable. Tras esto, espera 5 minutos antes de evictar pods: si tienen replicaset, los creará en los nodos sanos.
+- **node-controller**: monitoriza continuamente el estado de los nodos y toma acciones cuando lo considera necesario. Utiliza al kube-apiserver para todo esto. Cada 5 segundos analiza el estado de los nodos, y se espera 40 segundos antes de marcar un nodo como *Unreachable*. Tras esto, espera 5 minutos antes de evictar pods: si tienen replicaset, los creará en los nodos sanos.
 
 - **replication-controller**: monitoriza continuamente el estado de las réplicas de cada ReplicaSet, y se asegura de que siempre estén presentes ese número de pods. Si un pod muere, crea otro.
 
@@ -116,9 +116,9 @@ Si se instala sin kubeadm, se puede especificar el listado de controllers activo
 
 Se puede personalizar los timeouts definidos antes:
 
-- node-monitor-period=5s (default) - cada cuanto tiempo se comprueba el estado de los nodos
-- node-monitor-grace-period=40s (default) - cuantos segundos esperar antes de marcar el nodo como Unreachable tras detectar que está en NotReady
-- pod-eviction-timeout=5m0s (default) - cuanto esperar antes de evictar pods de un nodo unreachable.
+- **node-monitor-period=5s** (default) - cada cuanto tiempo se comprueba el estado de los nodos
+- **node-monitor-grace-period=40s** (default) - cuantos segundos esperar antes de marcar el nodo como *Unreachable* tras detectar que está en NotReady
+- **pod-eviction-timeout=5m0s** (default) - cuanto esperar antes de evictar pods de un nodo *Unreachable*.
 
 Si se instala con kubeadm, se puede ver la configuración utilizada, en el archivo `/etc/kubernetes/manifests/kube-controller-manager.yaml`, y el pod en el namespace kube-system.
 
@@ -126,9 +126,73 @@ Si se instala sin kubeadm, analizar el servicio: `cat /etc/systemd/system/kube-c
 
 ### Kube Scheduler
 
+Solo es responsable de decidir en qué nodo va cada Pod. **NO** coloca los pods en los nodos: esto es trabajo del Kubelet.
+
+El kubelet es el que crea los pods en los nodos.
+
+Los pods se programan en los nodos en función de varios parámetros:
+
+- recursos que requiera el pod.
+- puede haber nodos en el clúster dedicados a ciertas aplicaciones.
+
+El scheduler lleva a cabo dos fases para decidir cual es el mejor nodo para el pod:
+
+1. **Filtración de Nodos**. En la primera fase el scheduler intenta filtrar los nodos en los que el pod no debe ser programado (insuficiencia de recursos, etc.)
+2. **Rankeo de Nodos**. El scheduler hace un ranking de todos los nodos en los que si puede ser programado el pod por recursos suficientes, y elige el más adecuado para el pod, asignando una prioridad a cada uno de estos nodos del 0 al 10, basada en: cantidad de recursos que quedarán libres en el nodo después de colocar el pod: cuanta más cantidad, mejor puntuación. Es decir, lo pondrá en el nodo que más capacidad libre tenga después de colocarlo ahí.
+
+Todos estos parámetros se pueden personalizar.
+
+Si se instala manualmente: instalar binario, ejecutarlo como un servicio, configurar los argumentos.
+
+Si se instala con kubeadm, las opciones se pueden mirar en: /etc/kubernetes/manifests/kube-scheduler.yaml
+
+**Pregunta**. Si he instalado un clúster de kubernetes con kubeadm y tiene 3 master nodes, y quiero cambiar la configuración del kube-scheduler (por ejemplo) después de haber hecho la instalación, ¿tengo que editar el /etc/kubernetes/manifests/kube-scheduler.yaml de cada uno de los master nodes, o cómo se haría?
+
+**Respuesta**. Sí, en un clúster creado con kubeadm, los componentes del control plane (kube-apiserver, kube-controller-manager, kube-scheduler y etcd) se ejecutan como Static Pods, cuyos manifiestos residen en /etc/kubernetes/manifests/. La solución sería: 1 hacer un backup del manifiesto actual. 2 modificar el yaml deseado en un control plane y verificar que el nuevo static pod arranca correctamente. 3 repetir con el resto de control planes.
+
+---
+
+**Nota**. En muchos entornos enterprise no se edita a mano: 1. Se mantiene un repositorio Git con las configuraciones personalizadas de yaml de cada componente del control plane. 2 Ansible aplica el mismo manifiesto a todos los control plane nodes. 3 Tras un upgrade de kubeadm, se reaplican automáticamente las personalizaciones. De esta forma: kubeadm sigue gestionando el clúster, y los cambios quedan versionados y reproducibles.
+
+**Nota**. Idea de proyecto a realizar y publicar en LinkedIn después de obtener el CKA: Crear clúster kubernetes HA con 3 control planes y 3 workers, infaestructura provisionada mediante Terraform en AWS, Instalar y configurar kubernetes con kubeadm, personalizar todos los componentes del control plane, automatizar toda la instalación y configuración mediante Ansible. Simulación de upgrades del clúster con kubeadm + reaprovisionamiento de la configuración personalizada de los componentes del control plane, Backups del ETCD, Hardening y buenas prácticas de seguridad, Procedimientos de actualización y recuperación ante desastres.
+
+**Resumen de mensaje para la publicación en LinkedIn**: Diseño e implementación de una plataforma Kubernetes Enterprise HA sobre AWS utilizando Terraform, Ansible y kubeadm. El proyecto incluye un control plane distribuido de 3 nodos, automatización completa de despliegue, configuración avanzada de componentes del control plane, GitOps con ArgoCD, observabilidad, seguridad y procedimientos operativos similares a los utilizados en entornos corporativos.
+
+---
+
 ### Kubelet
 
+En cada Nodo se encuentra el Kubelet. Es el primer punto de contacto entre el control plane y un worker node.
+
+El kubelet en el worker node:
+
+- Registra el nodo en el clúster.
+- Crea Pods. Cuando recibe la orden de crear un Pod, se comunica con el Container Runtime Engine del worker node y este levanta el contenedor correspondiente.
+- Monitoriza continuamente el estado del Nodo y de los Pods y se lo va informando al kube-apiserver.
+
+Si se installa el clúster con kubeadm, **NO** se instala automáticamente el Kubelet, a diferencia de los componentes vistos hasta ahora: siempre hay que instalar el Kubelet manualmente.
+
+Se verá más adelante cómo configurar Kubelets: arrancarlos, configuraciones, TLS, etc.
+
 ### Kube Proxy
+
+Dentro de un clúster de kubernetes, cada Pod puede alcanzar a cada uno de los otros Pod del clúster, esto se consigue desplegando una Pod Network.
+
+A través de esta red se comunican todos los pods. Sin embargo, los pods no siempre tienen la misma IP: por ello, hay que utilizar los Services. Un Service también obtiene una IP asociada a él, al igual que cada Pod. El Servicio redirige el tráfico hace el Pod correspondiente.
+
+Sin embargo, el Service no se une a la Pod Network, porque realmente el service no es nada, es un componente virtual que solo vive en la memoria del clúster de kubernetes.
+
+El Service también tiene que ser accesible por cualquier Pod dentro del clúster: aquí entra el kube-proxy.
+
+El Pod kube-proxy se ejecuta en cada Nodo del clúster de kubernetes, y su trabajo es monitorizar constantemente los Services del clúster, y cuando se crea uno nuevo, crear las reglas necesarias en su nodo para que se pueda enviar tráfico desde los pods de su nodo a los pods a los que redirige el Service creado.
+
+Una forma de hacer esto es con las reglas iptables (iptables rules). En este caso, crea una regla iptables en cada nodo del clúster para reenviar el tráfico a la ip del Service creado.
+
+Más adelante se verá todo esto con detalle en la sección de Networking.
+
+Si se instala el clúster manualmente, descargar el binario de kube-proxy desde la página oficial de kubernetes y levantarlo como un servicio.
+
+Si se instala el clúster con kubeadm, se despliega un pod kube-proxy en cada nodo del clúster. De hecho, se despliega como un DaemonSet.
 
 ### Pods
 
