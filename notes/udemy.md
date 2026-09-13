@@ -198,9 +198,73 @@ Si se instala el clúster con kubeadm, se despliega un pod kube-proxy en cada no
 
 ### ReplicaSets
 
+En el `.spec` se pone `.template` y luego tal cual todo lo del pod (`.metadata`, `.spec`)
+
+Si escalas un ReplicaSet a 6 réplicas, y lo has creado con un yaml en el que pone 3 réplicas, se escalará ok pero en el yaml seguirá poniendo 3.
+
+`kubectl scale --replicas=6 -f replicaset.yaml`
+
+`kubectl scale --replicas=6 replicaset my-replicaset`
+
+Para actualizar un replicaset creado por un archivo, editar el archivo y luego ejecutar `kubectl replace replicaset my-replicaset`
+
+Si se elimina un replicaset, todos los pods que gestiona también se eliminan.
+
+Si no estoy seguro de qué apiVersion utiliza un recurso, ejecutar el comando `kubectl explain replicaset`
+
 ### Deployments
 
+Para generar YAML, utilizar `--dry-run=client -o yaml > file.yaml`
+
+Ejemplo: `kubectl create deployment my-deployment --replicas=3 --image=nginx:latest --dry-run=client -o yaml > deployment.yaml; k create -f deployment.yaml`
+
 ### Services
+
+Ejemplo IP de un Nodo: `192.168.1.2`
+
+Ejemplo IP de un Pod: `10.244.0.2`
+
+Desde un nodo del clúster se resuelven las IP de todos los pods que estén en ese nodo.
+
+Hay tres tipos diferentes de Services:
+
+- **NodePort**. El Service escucha en un puerto del Nodo, y redirige el tráfico que entre por ahí a un puerto del Pod correspondiente.
+- **ClusterIP**. El Service crea una IP virtual dentro del clúster para permitir comunicación entre diferentes Services.
+- **LoadBalancer**. Se aprovisiona de un balanceador de carga para nuestra aplicación en los cloud providers correspondientes. Esto es más para cloud.
+
+#### NodePort
+
+- **TargetPort**: puerto en el Pod al que apunta el Service.
+- **Port**: El puerto en el propio Service.
+- **NodePort**: El puerto en el nodo. Rango: 30000 - 32767
+
+El Service es como un servidor virtual dentro del nodo. Dentro del clúster, el Service tiene su propia dirección IP, y esa dirección se denomina la dirección **ClusterIP** del Service.
+
+En el spec de un Service, está `type`y `ports` que es una lista, cada elemento de la lista tiene los tres elementos descritos arriba: `targetPort`, `port` y `nodePort`. El único obligatorio es `port`.
+
+Para especificar a qué pods apunta el Service con ese `targetPort`, se utilizan labels & selectors. En el spec del Service se pone también el `selector.` y se ponen las labels del Pod.
+
+El algoritmo que se utiliza para distribuir la carga en un Service NodePort es un algoritmo aleatorio, es decir, se distribuye la carga aleatoriamente.
+
+Si hay tres pods, cada uno en un nodo diferente, el Service abre el mismo puerto en cada uno de los nodos (nodePort). De esta forma, accediendo a cualquiera de los tres nodos ...ip-nodo:30008, se accederá a la app.
+
+Cuando los pods se van actualizando (ejemplo: cambian labels, etc.) el Service se actualiza automáticamente (hacer pruebas con esto).
+
+El puerto se reserva en todos los nodos.
+
+#### ClusterIP
+
+Cada servicio recibe una IP y un nombre asignados dentro del clúster, y ese es el nombre que deben usar otros Pods para acceder al Service.
+
+El yaml es igual pero quitándole la key `nodePort`
+
+#### LoadBalancer
+
+Kubernetes tiene soporte para integrarse con los balanceadores de carga nativos de varios proveedores cloud, y configura esto por nosotros.
+
+En el yaml, se pone el `type: LoadBalancer`, y el resto igual que un NodePort.
+
+Si se pone LoadBalancer en un entorno incompatible (VirtualBox), no tendrá ningún efecto, kubernetes no hará ninguna configuración adicional y será igual que tener un NodePort.
 
 ### Namespaces
 
