@@ -235,6 +235,7 @@ Hay tres tipos diferentes de Services:
 Comando útil: `kubectl expose pod redis --port=6379 --name redis-service --dry-run=client -o yaml`, automáticamente usa las labels del pod como selectors.
 
 El comando `kubectl create service clusterip redis --tcp=6379:6379 --dry-run=client -o yaml` no utiliza las labels del pod como selectors, asume que los selectors son app=redis.
+
 #### NodePort
 
 - **TargetPort**: puerto en el Pod al que apunta el Service.
