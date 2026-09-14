@@ -232,6 +232,9 @@ Hay tres tipos diferentes de Services:
 - **ClusterIP**. El Service crea una IP virtual dentro del clúster para permitir comunicación entre diferentes Services.
 - **LoadBalancer**. Se aprovisiona de un balanceador de carga para nuestra aplicación en los cloud providers correspondientes. Esto es más para cloud.
 
+Comando útil: `kubectl expose pod redis --port=6379 --name redis-service --dry-run=client -o yaml`, automáticamente usa las labels del pod como selectors.
+
+El comando `kubectl create service clusterip redis --tcp=6379:6379 --dry-run=client -o yaml` no utiliza las labels del pod como selectors, asume que los selectors son app=redis.
 #### NodePort
 
 - **TargetPort**: puerto en el Pod al que apunta el Service.
@@ -267,6 +270,40 @@ En el yaml, se pone el `type: LoadBalancer`, y el resto igual que un NodePort.
 Si se pone LoadBalancer en un entorno incompatible (VirtualBox), no tendrá ningún efecto, kubernetes no hará ninguna configuración adicional y será igual que tener un NodePort.
 
 ### Namespaces
+
+Agrupación lógica de recursos de kubernetes.
+
+En el namespace `kube-public` en teoría están los recursos que deberían ser accesibles por todos los usuarios.
+
+En cuanto al DNS, un Pod resuelve un Service que está en su mismo Namespace simplemente con su nombre; si el Service está en otro namespace, tiene que poner `nombre-service.nombre-namespace.svc.cluster.local`.
+
+Este patrón: nombre-servicio.namespace.service.dominio, siendo el dominio el del clúster.
+
+Para cambiar el namespace activo por defecto: `kubectl config set-context $(kubectl config current-context) -n namespace`
+
+Para limitar recursos en un namespace, utilizar `ResourceQuota`
+
+Si al crear un recurso con `kubectl create -f nginx.yaml` ya existe, se produce un error.
+
+Si al reemplazar un recurso con `kubectl replace -f nginx.yaml` no existe, se produce un error.
+
+El comando `kubectl apply -f file.yaml` es listo y no falla nunca, además si en el -f pones un directorio, aplica todos los archivos yaml de ese directorio.
+
+### Comandos útiles
+
+Ejecutar `kubectl api-resources` para observar todos los recursos disponibles para utilizar. Sirve para ver los shortnames, apiVersion, etc. Muy útil!! Ojo a la diferencia entre recursos namespaced y recursos cluster-scoped.
+
+Ejecutar `kubectl explain pods` para observar todos los campos de los Pods con su correspondiente explicación. Añadir un campo para ver sus detalles (`kubectl explain pods.spec`). Añadir `--recursive` para ver la lista completa de campos disponibles.
+
+El comando `kubectl apply ...` tiene en cuenta el *Last Applied Configuration* del recurso correspondiente.
+
+En kubernetes hay una *Live Object Configuration* de cada objeto (campo status, etc.)
+
+Cuando se aplica un recurso con apply, se guarda la *Last Applied Configuration*, un JSON del objeto de kubernetes.
+
+Los comandos create y replace no guardan la *Last Applied Configuration*.
+
+La LAC se guarda en una anotación del recurso de kubernetes: `pod.annotations[0].kubectl.kubernetes.io/last-applied-configuration: {JSON...}`
 
 ---
 
