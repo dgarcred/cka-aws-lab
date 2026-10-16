@@ -312,6 +312,12 @@ La LAC se guarda en una anotación del recurso de kubernetes: `pod.annotations[0
 
 ### Manual Scheduling
 
+Cuando no se tiene un scheduler en el clúster, o se quiere programar los pods por mi mismo, se hace manualmente.
+
+Para ello, poner `.spec.nodeName` en un Pod (por defecto esto viene vacío). Esto solo se puede hacer a la hora de crear el Pod, pero si este ya está creado, Kubernetes no deja modificar el nodeName de un Pod. Por tanto, otra forma de asignar un Pod existente a un nodo es mediante un objeto `Binding`, con el target kind Node y target name nombre del nodo y luego le haces un curl a la API
+
+Un Pod creado sin esta key, estará indefinidamente en estado Pending.
+
 ### Labels and Selectors
 
 ### Taints and Tolerations
