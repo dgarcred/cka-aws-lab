@@ -47,7 +47,7 @@ Mi recomendación: no leas la guía de corrido. Lee un dominio, monta el laborat
 ### 1.1 Ficha técnica
 
 | Aspecto | Detalle |
-|---|---|
+| --- | --- |
 | Tipo | 100 % práctico, en línea de comandos sobre clústeres reales |
 | Duración | 2 horas |
 | Nº de tareas | Habitualmente entre 15 y 17, con pesos distintos (≈ 4–13 % cada una) |
@@ -70,7 +70,7 @@ Una pestaña del navegador del escritorio remoto con acceso a:
 **Páginas de kubernetes.io que debes tener localizadas de memoria** (busca por estos términos):
 
 | Tema | Término de búsqueda |
-|---|---|
+| --- | --- |
 | NetworkPolicy | "Network Policies" |
 | Ingress TLS | "Ingress" → sección TLS |
 | RBAC | "Using RBAC Authorization" |
@@ -100,7 +100,7 @@ Una pestaña del navegador del escritorio remoto con acceso a:
 ### 1.4 Distribución de pesos y consecuencias para tu estudio
 
 | Dominio | Peso | Comentario de profesor |
-|---|---|---|
+| --- | --- | --- |
 | Cluster Setup | 15 % | NetworkPolicy, CIS (kube-bench), Ingress TLS, metadata, binarios |
 | Cluster Hardening | 15 % | RBAC, ServiceAccounts, acceso a la API, upgrades. Lo más parecido al CKA |
 | System Hardening | 10 % | Superficie del SO, AppArmor, seccomp |
@@ -151,6 +151,7 @@ Necesitas un clúster **kubeadm** real (no kind, no k3s, no minikube) porque el 
 - Haz **snapshots de las VM** antes de cada sesión: vas a romper el apiserver muchas veces y eso es bueno.
 
 Plataformas de práctica:
+
 - **killer.sh** (incluido con el examen): más difícil que el examen real. Si sacas > 60 % allí, vas bien.
 - **Killercoda** (escenarios CKS gratuitos): ideal para repetir ejercicios cortos a diario.
 
@@ -205,7 +206,7 @@ journalctl -u kubelet -f
 Causas habituales:
 
 | Síntoma | Causa típica |
-|---|---|
+| --- | --- |
 | No aparece el contenedor, kubelet se queja de parsear el manifest | Error de YAML (indentación, tabulador, comilla) |
 | Contenedor arranca y muere, log "no such file or directory" | El fichero referenciado por un flag existe en el host pero **no está montado** en el pod (falta `volumeMounts`/`volumes`) |
 | Log "unknown flag" | Flag mal escrito (p. ej. `--audit-log-maxbackups` en lugar de `--audit-log-maxbackup`) |
@@ -262,6 +263,7 @@ systemctl status kubelet
 ## 4. Dominio 1 — Cluster Setup (15 %)
 
 **Competencias del currículo:**
+
 - Usar políticas de seguridad de red para restringir el acceso a nivel de clúster.
 - Usar el CIS Benchmark para revisar la configuración de seguridad de los componentes (etcd, kubelet, kubedns, kube-apiserver).
 - Configurar correctamente Ingress con TLS.
@@ -291,6 +293,7 @@ ingress:
       matchLabels:
         app: api
 ```
+
 Permite: **cualquier pod** de namespaces con `team=frontend`, **o** pods `app=api` del **mismo namespace** que la política.
 
 ```yaml
@@ -304,6 +307,7 @@ ingress:
       matchLabels:
         app: api
 ```
+
 Permite solo: pods `app=api` **que estén en** namespaces con `team=frontend`.
 
 > 💡 Para seleccionar un namespace por nombre usa la etiqueta automática `kubernetes.io/metadata.name: <ns>`.
@@ -449,7 +453,7 @@ Cada `[FAIL]` va acompañado de una sección **Remediations** con el comando o e
 **kube-apiserver** (`/etc/kubernetes/manifests/kube-apiserver.yaml`):
 
 | Control | Cambio |
-|---|---|
+| --- | --- |
 | Profiling deshabilitado | `--profiling=false` |
 | Autorización correcta | `--authorization-mode=Node,RBAC` (nunca `AlwaysAllow`) |
 | Admission NodeRestriction | `--enable-admission-plugins=NodeRestriction,...` |
@@ -459,7 +463,7 @@ Cada `[FAIL]` va acompañado de una sección **Remediations** con el comando o e
 **kube-controller-manager:**
 
 | Control | Cambio |
-|---|---|
+| --- | --- |
 | Profiling | `--profiling=false` |
 | Credenciales por controlador | `--use-service-account-credentials=true` |
 | GC de pods terminados | `--terminated-pod-gc-threshold=10` (o el valor que pidan) |
@@ -557,7 +561,6 @@ curl -kv https://secure.example.com:31443 --resolve secure.example.com:31443:<IP
 ```
 
 > ⚠️ Si `curl` devuelve el certificado "Kubernetes Ingress Controller Fake Certificate", el Secret no se está usando: revisa namespace del Secret (debe ser el del Ingress), `hosts` coincidente con `rules.host` y el tipo `kubernetes.io/tls`.
-
 > 💡 Gateway API: la terminación TLS va en el `listener` del `Gateway` (`protocol: HTTPS`, `tls.mode: Terminate`, `certificateRefs`). Conócelo, porque es la API de futuro; el currículo actual sigue diciendo "Ingress".
 
 ### 4.4 Proteger los metadatos y endpoints de los nodos
@@ -605,7 +608,7 @@ spec:
 **Endpoints de los nodos.** Puertos que debes saber de memoria:
 
 | Puerto | Componente | Nota de seguridad |
-|---|---|---|
+| --- | --- | --- |
 | 6443 | kube-apiserver | Único que debería ser accesible desde fuera del control plane |
 | 2379-2380 | etcd | Solo desde el apiserver / peers de etcd |
 | 10250 | kubelet API | Requiere autenticación (anonymous: false + webhook) |
@@ -655,6 +658,7 @@ sha512sum /proc/<PID>/root/usr/local/bin/kube-apiserver
 ## 5. Dominio 2 — Cluster Hardening (15 %)
 
 **Competencias del currículo:**
+
 - Usar RBAC para minimizar la exposición.
 - Tener cuidado con las ServiceAccounts: deshabilitar las por defecto, minimizar permisos en las nuevas.
 - Restringir el acceso a la API de Kubernetes.
@@ -698,7 +702,7 @@ k get rolebindings,clusterrolebindings -A -o wide | grep -i <nombre>
 #### Permisos peligrosos (equivalentes a ser admin)
 
 | Permiso | Por qué es peligroso |
-|---|---|
+| --- | --- |
 | `get/list/watch` sobre `secrets` | Lee tokens y credenciales. `list` también devuelve el contenido |
 | `create` sobre `pods` (o Deployments, Jobs...) | Puede montar cualquier SA del namespace, hostPath, privileged... |
 | `create` sobre `pods/exec`, `pods/attach` | Ejecución dentro de pods existentes |
@@ -862,6 +866,7 @@ k get nodes
 ## 6. Dominio 3 — System Hardening (10 %)
 
 **Competencias del currículo:**
+
 - Minimizar la huella del sistema operativo del host (reducir superficie de ataque).
 - Usar gestión de identidades y accesos con mínimo privilegio.
 - Minimizar el acceso externo a la red.
@@ -972,7 +977,7 @@ aa-enforce /etc/apparmor.d/perfil
 
 Perfil de ejemplo (deniega escritura en todo el sistema de ficheros):
 
-```
+```apparmor
 #include <tunables/global>
 
 profile k8s-deny-write flags=(attach_disconnected) {
@@ -1015,7 +1020,7 @@ k exec hello-apparmor -- touch /tmp/x                 # Permission denied
 
 ### 6.5 Seccomp
 
-#### Fundamentos
+#### Fundamentos de seccomp
 
 - Filtra **llamadas al sistema** (syscalls) que un proceso puede hacer al kernel.
 - `RuntimeDefault`: perfil por defecto del runtime (containerd); bloquea decenas de syscalls peligrosas. Es lo que exige el nivel `restricted` de PSS.
@@ -1073,6 +1078,7 @@ seccompDefault: true      # todos los pods sin perfil explícito usan RuntimeDef
 ## 7. Dominio 4 — Minimize Microservice Vulnerabilities (20 %)
 
 **Competencias del currículo:**
+
 - Usar los Pod Security Standards adecuados.
 - Gestionar los Secrets de Kubernetes.
 - Entender e implementar técnicas de aislamiento (multi-tenancy, contenedores sandbox, etc.).
@@ -1112,7 +1118,7 @@ spec:
 ```
 
 | Campo | Qué evita |
-|---|---|
+| --- | --- |
 | `runAsNonRoot: true` | Que el contenedor arranque como UID 0 (el kubelet lo bloquea) |
 | `allowPrivilegeEscalation: false` | Ganar privilegios vía setuid/`no_new_privs` |
 | `privileged: false` | Acceso a todos los dispositivos y capabilities del host |
@@ -1127,7 +1133,7 @@ spec:
 Tres niveles:
 
 | Nivel | Resumen |
-|---|---|
+| --- | --- |
 | `privileged` | Sin restricciones |
 | `baseline` | Bloquea escaladas conocidas: privileged, hostPath, hostNetwork/PID/IPC, hostPorts, capabilities añadidas fuera de una lista corta, AppArmor/seccomp `Unconfined`... |
 | `restricted` | Baseline + `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` (solo se permite añadir `NET_BIND_SERVICE`), seccomp `RuntimeDefault` o `Localhost`, tipos de volumen limitados |
@@ -1135,7 +1141,7 @@ Tres niveles:
 Tres modos, configurables por namespace mediante etiquetas:
 
 | Modo | Efecto |
-|---|---|
+| --- | --- |
 | `enforce` | Rechaza pods que violan el nivel |
 | `audit` | Los admite, pero anota el evento en el audit log |
 | `warn` | Los admite, pero devuelve un aviso al cliente |
@@ -1336,7 +1342,7 @@ cat /proc/<PID>/root/etc/db/pass
 head -c 32 /dev/urandom | base64
 ```
 
-2. Crea `/etc/kubernetes/enc/enc.yaml`:
+1. Crea `/etc/kubernetes/enc/enc.yaml`:
 
 ```yaml
 apiVersion: apiserver.config.k8s.io/v1
@@ -1352,7 +1358,7 @@ resources:
   - identity: {}            # permite leer lo que aún esté en claro
 ```
 
-3. Edita el apiserver:
+1. Edita el apiserver:
 
 ```yaml
     - --encryption-provider-config=/etc/kubernetes/enc/enc.yaml
@@ -1367,13 +1373,13 @@ resources:
       type: DirectoryOrCreate
 ```
 
-4. **Re-cifra los secrets existentes** (solo los nuevos se cifran automáticamente):
+1. **Re-cifra los secrets existentes** (solo los nuevos se cifran automáticamente):
 
 ```bash
 k get secrets -A -o json | k replace -f -
 ```
 
-5. Verifica en etcd: el valor debe empezar por `k8s:enc:aescbc:v1:key1:` y no mostrar el texto en claro.
+1. Verifica en etcd: el valor debe empezar por `k8s:enc:aescbc:v1:key1:` y no mostrar el texto en claro.
 
 ```bash
 ETCDCTL_API=3 etcdctl ... get /registry/secrets/app/db | hexdump -C | head
@@ -1382,13 +1388,12 @@ ETCDCTL_API=3 etcdctl ... get /registry/secrets/app/db | hexdump -C | head
 **Orden de providers y su significado:**
 
 | Situación | Configuración |
-|---|---|
+| --- | --- |
 | Activar cifrado | `aescbc` (o `aesgcm`/`secretbox`) primero, `identity` después |
 | Rotar clave | Añade `key2` **la primera** dentro de `keys`, reinicia apiserver, re-cifra todo, luego elimina `key1` |
 | Descifrar (desactivar) | `identity` primero, el provider antiguo después, re-cifra todo (`replace`) y, finalmente, quita el antiguo |
 
 > ⚠️ Si pones `identity` primero, **no se cifra nada**. Es la trampa número uno de este ejercicio.
-
 > 💡 En producción el estándar es `kms` (v2) con un KMS externo; `aescbc` deja la clave en un fichero del control plane. En el examen verás `aescbc`, `aesgcm` o `secretbox`.
 
 **Gestores externos**: External Secrets Operator, Secrets Store CSI Driver con Vault/AWS Secrets Manager. Conceptuales para el examen.
@@ -1533,6 +1538,7 @@ Los pods deben tener el sidecar inyectado (`k label ns prod istio-injection=enab
 ## 8. Dominio 5 — Supply Chain Security (20 %)
 
 **Competencias del currículo:**
+
 - Minimizar la huella de las imágenes base.
 - Entender tu cadena de suministro (SBOM, CI/CD, repositorios de artefactos).
 - Asegurar la cadena de suministro (registros permitidos, firmar y validar artefactos, etc.).
@@ -1636,7 +1642,7 @@ plugins:
       defaultAllow: false        # fail-closed: si el backend no responde, se deniega
 ```
 
-2. kubeconfig del backend `/etc/kubernetes/admission/imagepolicy-kubeconfig.yaml` (`clusters` = el webhook, `users` = credenciales del apiserver hacia él):
+1. kubeconfig del backend `/etc/kubernetes/admission/imagepolicy-kubeconfig.yaml` (`clusters` = el webhook, `users` = credenciales del apiserver hacia él):
 
 ```yaml
 apiVersion: v1
@@ -1659,7 +1665,7 @@ users:
     client-key: /etc/kubernetes/admission/apiserver-client.key
 ```
 
-3. apiserver:
+1. apiserver:
 
 ```yaml
     - --enable-admission-plugins=NodeRestriction,ImagePolicyWebhook
@@ -1675,7 +1681,7 @@ users:
       type: DirectoryOrCreate
 ```
 
-4. Verifica: `k run test --image=nginx` debe fallar con un mensaje del webhook (o por *fail-closed* si el backend no existe).
+1. Verifica: `k run test --image=nginx` debe fallar con un mensaje del webhook (o por *fail-closed* si el backend no existe).
 
 > ⚠️ Errores habituales: rutas del kubeconfig que no existen **dentro del contenedor** (todas las rutas deben estar bajo un directorio montado); olvidar añadir el plugin a `--enable-admission-plugins` (no basta con el fichero de config); y que un solo `--admission-control-config-file` contiene **todos** los plugins configurados (si ya existe uno para PodSecurity, añade el plugin a ese mismo fichero).
 
@@ -1748,6 +1754,7 @@ Muchas tareas son simplemente "aquí hay N ficheros YAML/Dockerfile, indica cuá
 ## 9. Dominio 6 — Monitoring, Logging and Runtime Security (20 %)
 
 **Competencias del currículo:**
+
 - Realizar analítica de comportamiento para detectar actividades maliciosas.
 - Detectar amenazas en la infraestructura física, aplicaciones, redes, datos, usuarios y workloads.
 - Investigar e identificar fases de un ataque y actores maliciosos en el entorno.
@@ -1934,14 +1941,14 @@ k -n x get pods -o json | jq -r '.items[] |
 Cada petición al apiserver pasa por **etapas** y se registra según **niveles**:
 
 | Etapa | Cuándo |
-|---|---|
+| --- | --- |
 | `RequestReceived` | Al recibirla, antes de procesarla |
 | `ResponseStarted` | Cabeceras enviadas (solo peticiones largas, p. ej. `watch`) |
 | `ResponseComplete` | Respuesta completa |
 | `Panic` | Error interno |
 
 | Nivel | Qué registra |
-|---|---|
+| --- | --- |
 | `None` | Nada |
 | `Metadata` | Usuario, verbo, recurso, timestamp, código de respuesta… sin cuerpos |
 | `Request` | Metadata + cuerpo de la petición |
@@ -2040,6 +2047,7 @@ Hazlos en tu laboratorio **con cronómetro**. Objetivo: cada uno en 6–8 minuto
 
 > En `cluster1`, habilita el cifrado en reposo de Secrets con `aesgcm` usando la clave que hay en `/opt/key.txt`. Todos los Secrets existentes del namespace `finance` deben quedar cifrados.
 
+<!-- markdownlint-disable MD033 -->
 <details>
 <summary>Solución</summary>
 
@@ -2070,6 +2078,7 @@ ETCDCTL_API=3 etcdctl --endpoints https://127.0.0.1:2379 \
   --key /etc/kubernetes/pki/apiserver-etcd-client.key \
   get /registry/secrets/finance/<nombre> | hexdump -C | head   # k8s:enc:aesgcm:v1:key1
 ```
+
 Comprueba que la clave en `/opt/key.txt` sea base64 de 16, 24 o 32 bytes (`base64 -d /opt/key.txt | wc -c`).
 </details>
 
@@ -2092,6 +2101,7 @@ k auth can-i list pods -n monitoring --as system:serviceaccount:monitoring:repor
 k auth can-i list secrets -n monitoring --as system:serviceaccount:monitoring:reporter  # no
 k auth can-i list pods -n default --as system:serviceaccount:monitoring:reporter        # no
 ```
+
 </details>
 
 ### Ejercicio 3 — AppArmor en un Deployment (≈ 5 %)
@@ -2108,6 +2118,7 @@ aa-status | grep -i web      # anota el NOMBRE real del perfil, p. ej. "web-deny
 exit; exit
 k -n shop edit deploy web
 ```
+
 ```yaml
     spec:
       nodeSelector:
@@ -2119,10 +2130,12 @@ k -n shop edit deploy web
             type: Localhost
             localhostProfile: web-deny-write
 ```
+
 ```bash
 k -n shop rollout status deploy web
 k -n shop exec deploy/web -- cat /proc/1/attr/current
 ```
+
 </details>
 
 ### Ejercicio 4 — Audit policy (≈ 7 %)
@@ -2150,6 +2163,7 @@ rules:
     resources: ["secrets"]
 - level: None
 ```
+
 Flags: `--audit-policy-file=/etc/kubernetes/audit/policy.yaml`, `--audit-log-path=/var/log/kubernetes/audit.log`, `--audit-log-maxage=7`, `--audit-log-maxbackup=2`. Montajes: directorio `/etc/kubernetes/audit` (readOnly) y `/var/log/kubernetes` (escribible). Verifica creando un Deployment en `prod` y buscándolo con `jq`.
 
 Fíjate en el grupo: Deployments están en `apps`, no en `""`.
@@ -2169,6 +2183,7 @@ k -n team-blue get events --sort-by=.lastTimestamp | tail   # te dice qué viola
 k -n team-blue edit deploy legacy                          # quita privileged: true, hostPath, hostNetwork...
 k -n team-blue get pods
 ```
+
 </details>
 
 ### Ejercicio 6 — Falco y respuesta (≈ 6 %)
@@ -2198,6 +2213,7 @@ exit; exit
 k -n apps get pod <pod> -o jsonpath='{.metadata.ownerReferences[0].name}'   # ReplicaSet → Deployment
 k -n apps scale deploy <deploy> --replicas=0
 ```
+
 Si la regla existente no existe con ese nombre en tu versión de Falco, escribe una propia con `condition: open_read and container and fd.name=/etc/shadow`.
 </details>
 
@@ -2215,6 +2231,7 @@ done
 k -n scan get pods -o custom-columns=N:.metadata.name,I:.spec.containers[*].image
 k -n scan delete pod <los-afectados>
 ```
+
 </details>
 
 ### Ejercicio 8 — Mezcla de hardening (≈ 6 %)
@@ -2234,6 +2251,7 @@ grep admission /etc/kubernetes/manifests/kube-apiserver.yaml   # añade NodeRest
 vim /etc/kubernetes/manifests/kube-controller-manager.yaml     # --profiling=false
 kube-bench run --targets master --check 1.3.2
 ```
+
 </details>
 
 ### Ejercicio 9 — RuntimeClass (≈ 4 %)
@@ -2255,6 +2273,7 @@ k -n sandbox patch deploy untrusted-app -p '{"spec":{"template":{"spec":{"runtim
 k -n sandbox rollout status deploy untrusted-app
 k -n sandbox exec deploy/untrusted-app -- dmesg > /opt/gvisor-dmesg.txt
 ```
+
 </details>
 
 ### Ejercicio 10 — Registros permitidos con VAP (≈ 5 %)
@@ -2295,12 +2314,16 @@ spec:
       matchLabels:
         kubernetes.io/metadata.name: restricted
 ```
+
 ```bash
 k -n restricted run ok --image=docker.io/library/nginx:1.27    # admitido
 k -n restricted run ko --image=nginx:1.27                       # denegado: el nombre corto no lleva prefijo
 ```
+
 Ojo: `nginx:1.27` no empieza por `docker.io/library/` aunque se resuelva ahí. La CEL compara texto, no la imagen resuelta. Para cubrir también `initContainers`, añade una expresión equivalente con `object.spec.?initContainers.orValue([])`.
 </details>
+
+<!-- markdownlint-enable MD033 -->
 
 ---
 
@@ -2309,7 +2332,7 @@ Ojo: `nginx:1.27` no empieza por `docker.io/library/` aunque se resuelva ahí. L
 Supone ~1–1,5 h diarias entre semana y una sesión larga el fin de semana, y que ya tienes el CKA aprobado (es requisito para presentarte).
 
 | Semana | Contenido | Entregable |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Montar laboratorio kubeadm (2 clústeres, uno con Cilium). Sección 3 hasta romper y recuperar el apiserver 10 veces | Capaz de recuperar un apiserver caído en < 3 min |
 | 2 | Dominio 1: NetworkPolicy (20 políticas distintas), kube-bench, Ingress TLS, binarios | Default-deny + DNS + metadata block de memoria |
 | 3 | Dominio 2: RBAC, SA, CSR, NodeRestriction, upgrade completo con kubeadm | Upgrade de control plane + worker en < 15 min |
@@ -2355,7 +2378,7 @@ Con ~16 tareas en 120 min tienes **~7 min por tarea**.
 ### Rutas
 
 | Qué | Dónde |
-|---|---|
+| --- | --- |
 | Static pods | `/etc/kubernetes/manifests/` |
 | PKI | `/etc/kubernetes/pki/` (etcd en `pki/etcd/`) |
 | Kubelet config | `/var/lib/kubelet/config.yaml` |
@@ -2369,7 +2392,7 @@ Con ~16 tareas en 120 min tienes **~7 min por tarea**.
 ### apiVersions que debes escribir sin dudar
 
 | Objeto | apiVersion |
-|---|---|
+| --- | --- |
 | NetworkPolicy | `networking.k8s.io/v1` |
 | Ingress | `networking.k8s.io/v1` |
 | Role/Binding | `rbac.authorization.k8s.io/v1` |
@@ -2419,17 +2442,20 @@ jq -c 'select(.verb=="delete")' audit.log
 
 ## 14. Recursos recomendados
 
-**Oficiales**
+### Oficiales
+
 - Currículo CKS: repositorio `cncf/curriculum` en GitHub (PDF por versión de Kubernetes).
 - Página del examen y Candidate Handbook en `training.linuxfoundation.org`.
 - Documentación: `kubernetes.io/docs/concepts/security/` como punto de partida.
 
-**Práctica**
+### Práctica
+
 - killer.sh (2 sesiones incluidas con el examen).
 - Killercoda: escenarios CKS gratuitos.
 - Tu propio laboratorio kubeadm (lo más valioso).
 
-**Lectura y profundización**
+### Lectura y profundización
+
 - *Certified Kubernetes Security Specialist (CKS) Study Guide* (Benjamin Muschko, O'Reilly).
 - CIS Kubernetes Benchmark (descarga gratuita en cisecurity.org).
 - Documentación de Falco, Trivy, AppArmor, Cilium (las mismas que podrás consultar en el examen: acostúmbrate a navegarlas).
