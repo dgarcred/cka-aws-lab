@@ -318,13 +318,109 @@ Para ello, poner `.spec.nodeName` en un Pod (por defecto esto viene vacío). Est
 
 Un Pod creado sin esta key, estará indefinidamente en estado Pending.
 
+No se puede mover un Pod que ya está en un nodo a otro nodo en caliente. Si se ha creado el Pod desde un archivo yaml, y se quiere cambiar el nodeName, hay que utilizar el force en el comando `kubectl replace --force -f pod.yaml`
+
 ### Labels and Selectors
+
+Las **labels** son etiquetas que se añaden a los objetos kubernetes en el apartado `.metadata.labels`.
+
+Los **selectors** filtran por el valor de labels: `kubectl get pods --selector app=db,env=prod`
+
+Un Pod puede tener más labels que su Deployment.
+
+Las **anotaciones** guardan otros detalles, con fines informativos. Nombre, versión, datos de contacto, etc.
 
 ### Taints and Tolerations
 
+Las *Taints* se ponen a los nodos con el objetivo de que los Pods no puedan ser programados en ellos.
+
+Para poner Taint a un nodo: `kubectl taint nodes node-name key=value:taint-effect`.
+
+El **taint-effect** determina lo que le pasará al Pod en caso de que no tolere la taint del nodo. Hay 3 diferentes:
+
+- `NoSchedule`. El Pod no se programa en el nodo.
+- `PreferNoSchedule`. Se intentará que el Pod no se programe en el nodo, pero no se garantiza.
+- `NoExecute`. El Pod no se programa en el nodo, y todos los Pods existentes en el nodo que no toleren la taint son evictados.
+
+`kubectl taint nodes master01 role=master:NoExecute`
+
+Para ver las taints de un nodo: `kubectl describe node node01 | grep -i taints`
+
+Para quitar una taint de un nodo: `kubectl taint node node01 key=value:NoSchedule-`
+
+Las *Tolerations* se ponen en los Pods para que puedan ser programados en nodos que tienen *Taints*.
+
+Ejemplo de Toleration: suponiendo que existe la siguiente Taint: `kubectl taint nodes node1 app = blue : NoSchedule`, la Toleration que habría que poner en un Pod para que se pudiera programar en este nodo sería la siguiente:
+
+```yaml
+spec:
+  tolerations:
+    - key: "app"
+      operator: "Equal"
+      value: "blue"
+      effect: "NoSchedule"
+# todos los valores deben ir entre comillas dobles ""
+```
+
+**Importante**: Las Taints y Tolerations son solo para repeler. No le dicen a un Pod que vaya si o si a un nodo concreto. Lo que le dicen al Nodo es que solo acepte Pods con Tolerations que toleren sus Taints.
+
+**Importante**: La sintaxis de la Taint puede tener key=value (`env=prod:NoSchedule`) o solo key (`env:NoSchedule`). Para tolerar una Taint sin valor, entra en juego el operador especificado en la toleration.
+
+Ejemplo: si el control plane tiene `node-role.kubernetes.io/control-plane:NoSchedule`, un Pod podría tolerarla así:
+
+```yaml
+tolerations:
+  - key: "node-role.kubernetes.io/control-plane"
+    operator: "Exists"
+    effect: "NoSchedule"
+```
+
+El operador *Exists* significa: No me importa el valor; si existe una taint con esta clave, la tolero.
+
 ### Node Selectors
 
+En el `.spec.nodeSelector` de un Pod se ponen `key: value`, que son labels definidas en un Nodo, con el objetivo de que ese Pod sea programado en un nodo que tenga esa label.
+
+Para poner una label a un nodo: `kubectl label node node01 size=large`.
+
+Para poner `nodeSelector` en un Pod:
+
+```yaml
+spec:
+  nodeSelector:
+    size: large
+```
+
+Los Node Selectors tienen limitaciones en cuanto a la lógica que se puede aplicar a la hora de elegir nodos. Ejemplos: Programa el Pod en un nodo Large OR Medium. Programa el Pod en un nodo NOT Small. Aquí entra en juego **Node Affinity**.
+
 ### Node Affinity
+
+Es una versión evolucionada de Node Selector, que permite aplicar lógica más compleja a la hora de programar Pods.
+
+Ejemplos en un Pod: (obtener detalles con `kubectl explain pod.spec.nodeAffinity...`), se puede pasar el flag `--recursive`.
+
+```yaml
+spec:
+  affinity:
+    nodeAffinity: # podAffinity | podAntiAffinity
+      requiredDuringSchedulingIgnoredDuringExecution: # preferredDuringSchedulingIgnoredDuringExecution
+        nodeSelectorTerms:
+          - matchExpressions: # matchFields
+            - key: size
+              operator: In # NotIn | Exists | DoesNotExists | Gt | Lt
+              values:
+              - large
+              - medium
+```
+
+Hay dos tipos de Node Affinity:
+
+- `requiredDuringSchedulingIgnoredDuringExecution`: Si no se encuentra un nodo con esa label, el Pod se queda Pending sin programarse.
+- `preferredDuringSchedulingIgnoredDuringExecution`: Si no se encuentra un nodo con esa label, el Pod se programa en cualquier otro nodo.
+
+En ambos tipos está el `IgnoredDuringExecution`, por tanto si una label se elimina de un nodo que ya tiene pods con node affinity, no les pasa nada porque ya han sido programados.
+
+**Ejercicio mental** para entender Taints, Tolerations y Node Affinity: Se tienen 5 nodos, 3 de colores y 2 sin color; se tienen 5 pods, 3 de colores y 2 sin color. Objetivo: que cada pod acabe en el nodo de su color.
 
 ### Resource Requirements
 
