@@ -424,9 +424,149 @@ En ambos tipos está el `IgnoredDuringExecution`, por tanto si una label se elim
 
 ### Resource Requirements
 
+El `kube-scheduler` comprueba los recursos que requiere el Pod (`resources.requests.`) y los recursos disponibles en los nodos en los que el Pod puede ser programado.
+
+Si no hay recursos en ningún nodo en el que se puede programar el Pod, se quedará Pending mostrando error en los eventos.
+
+1 CPU (1000m) es igual a:
+
+- 1 AWS vCPU
+- 1 GCP Core
+- 1 Azure Core
+- 1 Hyperthread (en otros sistemas)
+
+1Gi de memoria =! 1G de memoria
+
+¿Qué pasa cuando se superan los limits establecidos?
+
+- CPU: Throttle. El contenedor no puede usar más CPU que la que tiene su limit.
+- Memory: OOM.  El contenedor puede usar más memoria que la que tiene su limit, pero si lo hace continuamente, muere (OOM).
+
+Por defecto, kubernetes no asigna resources.requests ni resources.limits, por tanto cada Pod desplegado sin estos parámetros puede utilizar todo lo que quiera.
+
+Comportamiento CPU:
+
+- No Requests, No Limits: el Pod puede usar toda la CPU que quiera sin límite.
+- No Requests, Si Limits: kubernetes pone los requests al mismo valor que los limits, lo cual no es ideal.
+- Si Requests, Si Limits: se reserva para el Pod la CPU indicada en requests, y puede crecer hasta limits.
+- Si Requests, No Limits: **Escenario ideal** según mumshad mannambeth. No estoy de acuerdo. Se reserva la CPU indicada, y se le deja utilizar toda la que necesite.
+
+Comportamiento Memory:
+
+- No Requests, No Limits: el Pod puede usar toda la memoria que quiera sin límite.
+- No Requests, Si Limits: kubernetes pone los requests al mismo valor que los limits, lo cual no es ideal.
+- Si Requests, Si Limits: se reserva para el Pod la memory indicada, no puede sobrepasar el limit.
+- Si Requests, No Limits: se reserva para el Pod la memoria indicada, y puede utilizar lo que quiera.
+
+**A diferencia de la CPU, no se puede hacer Throttling de Memory**.
+
+**LimitRange**. Se define uno por namespace, y ponen valores por defecto en el uso de resources en los Pods que se crean sin estos valores. Si se modifica un LimitRange, no se modificará el valor de los resources de los Pods que ya han sido creados. Ejemplos de LimitRanges:
+
+```yaml
+# limit-range-cpu.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: cpu-resource-constraint
+spec:
+  limits:
+  - default: # limit
+      cpu: 500m
+    defaultRequest: # request
+      cpu: 500m
+    max: # limit
+      cpu: "1"
+    min: # request
+      cpu: 100m
+    type: Container
+
+# limit-range-memory.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: memory-resource-constraint
+spec:
+  limits:
+  - default:
+      memory: 1Gi
+    defaultRequest:
+      memory: 1Gi
+    max:
+      memory: 1Gi
+    min:
+      memory: 500Mi
+    type: Container
+```
+
+**ResourceQuotas**. Controlan los recursos que pueden consumir los namespaces. Se define uno por namespace. Ejemplo:
+
+```yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ns-quota
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: "1Gi"
+    limits.cpu: "2"
+    limits.memory: "2Gi"
+    requests.nvidia.com/gpu: 4
+```
+
+También se puede controlar el número de recursos que hay creados en cada namespace:
+
+```yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: object-counts
+spec:
+  hard:
+    configmaps: "10"
+    persistentvolumeclaims: "4"
+    pods: "4"
+    replicationcontrollers: "20"
+    secrets: "10"
+    services: "10"
+    services.loadbalancers: "2"
+```
+
 ### DaemonSets
 
+Levantan un Pod en cada nodo del clúster. Casos de uso:
+
+- Monitorización
+- kube-proxy (necesario en cada nodo del clúster)
+- Networking (calico necesita un agente en cada nodo)
+- etc.
+
+El YAML del DaemonSet es igual que el de ReplicaSet, pero cambiando el kind.
+
 ### Static Pods
+
+Se puede configurar al Kubelet para que despliegue pods desde un directorio de su nodo, en el que se encuentran los manifiestos YAML de dichos pods.
+
+El Kubelet desplegará todo lo que esté en ese directorio. Si se hace algún cambio a alguno de estos manifiestos, el kubelet lo redesplegará.
+
+Si se elimina un manifiesto de este directorio, el pod asociado automáticamente muere.
+
+El Kubelet solo entiende de Pods, por tanto **solo** Se pueden desplegar **Pods** de esta forma, ningún notro recurso.
+
+Esta carpeta del nodo en la que se encuentran los manifiestos de estos Static Pods puede encontrarse en cualquier diretorio del nodo, y se configura como un argumento a la hora de ejecutar el kubelet, la opción es: `--pod-manifest-path=/etc/kubernetes/manifests`. Hay otra forma de configurar esto: pasando al kubelet el flag `--config=kubeconfig.yaml` y en este archivo poniendo `staticPodPath: /etc/kubernetes/manifests`. **Esta segunda opción es la que se utiliza en clústeres desplegados con kubeadm**.
+
+El kubelet puede crear Pods de varias formas:
+
+- `Static Pods`: YAML de Pods en el directorio staticPodPath.
+- `API Server`: A través de llamadas HTTP/HTTPS, el api server le dice al kubelet que cree pods.
+
+**Importante**: El API Server es consciente de los static pods que despliega el kubelet. Esto es porque cuando el kubelet crea un static pod, también crea un pod "espejo" en el apiserver: se pueden hacer operaciones readonly sobre este pod, pero no se puede ni editar ni eliminar porque es un espejo. Solo se pueden eliminar o editar desde el manifest folder del nodo.
+
+Al nombre del Static Pod se le añade automáticamente como sufijo el nombre del nodo.
+
+**Casos de uso**. Como los static pods no dependen de los componentes del control plane para ser desplegados, los pods del propio control plane son static pods. Esta es la forma en la que kubeadm inicializa los clústeres de kubernetes: mete en el directorio de static pods de cada nodo maestro los yaml de los componentes del control plane (controller-manager, apiserver, etcd).
+
+**Tip**. Para diferenciar un static pod de un pod normal, en el k get pods -A, los que lleven como sufijo el nombre de nodos, son static pods. Para asegurarse, mirar que el ownerReference de ese pod sea un nodo.
 
 ### Priority Classes
 
