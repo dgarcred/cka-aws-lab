@@ -720,7 +720,7 @@ webhooks:
 Por resumir:
 
 1. Flujo de una request: kubectl -> authentication -> authorization -> admission controllers -> acción.
-2. Admission Controllers: Admission Webhook Server + ValidatingWebhookConfiguration + MutatingWebhookConfiguration.
+2. Admission Controllers. Admission Webhook Server por un lado y Admission Controllers por otro (NamespaceLifecycle, LimitRanger, ResourceQuota, DefaultStorageClass, MutatingAdmissionWebhook, ValidatingAdmissionWebhook). Los webhooks permiten lógica externa.
 
 ---
 
