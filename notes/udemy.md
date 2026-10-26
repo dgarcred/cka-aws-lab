@@ -570,11 +570,157 @@ Al nombre del Static Pod se le añade automáticamente como sufijo el nombre del
 
 ### Priority Classes
 
+Establecen prioridad para ejecutar determinadas cargas de trabajo. Si el scheduler tiene que programar un Pod con una prioridad alta y no tiene recursos disponibles, liberará recursos eliminado otro Pod con prioridad más baja.
+
+No son namespaced objects, es decir, no tienen que estar dentro de un namespace para poder ser utilizadas, sino que una vez se crean están disponibles para ser configuradas en cualquier Pod de cualquier namespace.
+
+Hay dos rangos de Priority Classes:
+
+- apps normales: van de -2M a 1M, siendo la prioridad más alta la del millón.
+- apps del sistema: van de 1M a 2M.
+
+Operaciones sobre priority classes:
+
+- Listar: `kubectl get priorityclass`
+
+Manifiesto YAML:
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-priority
+value: 1000000
+description: "Priority class for mission critical Pods"
+preemptionPolicy: PreemptLowerPriority # valor por defecto
+```
+
+Y en el Pod: `.spec.priorityClassName: high-priority`
+
+Si no se especifica ninguna priorityClass en un Pod, por defecto se pone 0, pero se puede configurar este valor (no puede haber más de una priority class en default).
+
+preemptionPolicy:
+
+- `PreemptLowerPriority`: se matan los Pods menos prioritarios para que este se pueda programar.
+- `never`. la prioridad se aplicaría a la hora de ser programados los pods, pero en caso de necesitar recursos, no pasa nada (no se los quita a pods con menor prioridad).
+
 ### Multiple Schedulers
+
+Es posible utilizar mis propios schedulers en caso de querer aplicar un algoritmo propio a la hora de programar cargas de trabajo en mi cluster de kubernetes. Por tanto, pueden coexistir varios schedulers: el por defecto, y se pueden crear nuevos.
+
+Observar configuración actual en el objeto `KubeSchedulerConfiguration`.
+
+Para desplegar un nuevo scheduler, utilizar el binario correspondiente (el mismo u otro nuevo que haya creado). Si el clúster se ha desplegado con kubeadm, en el nuevo yaml del scheduler, poner la ruta kubeconfig al nuevo scheduler.conf y la config al yaml del scheduler.
+
+Es importante el `leaderElection` de `KubeSchedulerConfiguration`: se utiliza cuando hay varias copias del scheduler ejecutándose en varios nodos maestros (HA).
+
+Mirar en la documentación cómo configurar varios schedulers.
+
+Listar schedulers: `kubectl get pods -n kube-system`.
+
+Para utilizar un custom scheduler, en el yaml de un Pod: `.spec.schedulerName: my-custom-scheduler`.
+
+Para saber qué scheduler programó el Pod, mirar los eventos del Pod, o los logs del Pod del scheduler.
 
 ### Scheduler Profiles
 
+Proceso de Scheduling:
+
+- **Scheduling Queue**. Los pods pendientes de planificación se almacenan en la cola de scheduling, donde se ordenan según su prioridad, definida mediante las PriorityClasses. Plugins que participan en este trabajo: `PrioritySort`.
+- **Filtering**. El scheduler evalúa los nodos disponibles y descarta aquellos que no cumplen los requisitos del pod, ya sea por falta de CPU o memoria, restricciones de afinidad o antiafinidad, taints, o cualquier otra condición de programación. Plugins: `NodeResourcesFit`, `NodeName`, `NodeUnschedulable`.
+- **Scoring**. A cada nodo candidato se le asigna una puntuación en función de distintos criterios de optimización, como el balanceo de carga o el aprovechamiento de recursos. Plugins: `NodeResourcesFit`, `ImageLocality`.
+- **Binding**. Finalmente, el pod se vincula al nodo que ha obtenido la puntuación más alta, completando así el proceso de planificación. Plugins: `DefaultBinder`.
+
+Extension Points:
+
+Se pueden tener varios scheduler profiles a la vez, en el archivo `KubeSchedulerConfiguration`. Es tener varios schedulers pero corriendo todos en el mismo binario. Para configurar que cada uno se comporte de forma diferente, modificar este archivo. Ejemplo de archivo:
+
+```yaml
+apiVersion: kubescheduler.config.k8s.io/v1
+kind: KubeSchedulerConfiguration
+profiles:
+- schedulerName: my-scheduler-2
+  plugins:
+    score:
+      disabled:
+        - name: TaintToleration
+      enabled:
+        - name: MyCustomPluginA
+        - name: MyCustomPluginB
+- schedulerName: my-scheduler-3
+  plugins:
+    preScore:
+      disabled:
+        - name: '*'
+    score:
+      disabled:
+        - name: '*'
+- schedulerName: my-scheduler-4
+```
+
 ### Admission Controllers
+
+El flujo normal a la hora de comunicarse con un clúster de kubernetes: kubelet -> Authentication -> Authorization -> Crear pod. Los Admission Controllers están después de Authorization y antes de crear el pod. Aplican medidas de seguridad que no se pueden aplicar con Authentication ni Authorization. Validan configuración, modifican requests, o hacen operaciones adicionales antes de que el Pod sea creado.
+
+Por defecto ya vienen algunos Admission Controllers con kubernetes:
+
+- AlwaysPullImages. Se asegurar de que siempre que se cree un Pod, la imagen que usa siempre se le haga pull.
+- DefaultStorageClass.
+- EventRateLimit.
+- NamespaceExists.
+- etc.
+
+Ejemplo. Si quiero crear un pod en un namespace que no existe, mi request primero se autentica, luego se comprueba que tengo los permisos para hacerlo, y luego se pasaría el admission controller NamespaceExists, que sería el que se quejaría de que no existe el namespace y por tanto daría error antes de crear el pod.
+
+Para ver los admission controllers habilitados: `kubectl exec kube-apiserver-controlplane -n kube-system -- kube-apiserver -h | grep enable-admission-plugins`.
+
+Para habilitar nuevos admission plugins, editar el manifiesto /etc/kubernetes/manifests/kube-apiserver.yaml, y poner el flag `--enable-admission-plugins=NodeRestriction,NamespaceAutoProvision`.
+
+También se pueden deshabilitar: `--disable-admission-plugins=DefaultStorageClass`.
+
+#### Validating and Mutating Admission Controllers
+
+Dos tipos de Admission Controllers. Hay algunos plugins que son de los dos tipos.
+
+- **Validating Admission Controllers**. Validan recursos antes de crearlos. Ejemplo: NamespaceExists. Comprueba si el namespace existe antes de crear el recurso.
+- **Mutating Admission Controllers**. Pueden modificar un recurso antes de crearlo. Ejemplo: DefaultStorageClass. Añade la default storageClass a los PVCs que se crean sin especificar este valor.
+
+Los mutating son invocados antes que los validating.
+
+Se puede tener nuestro propio servidor de admission controllers con mi propia lógica. Para ello, hay que configurar los MutatingAdmissionWebhook y los ValidatingAdmissionWebhook para que apunten al servidor Admission Webhook Server personalizado, que puede estar dentro o fuera del clúster.
+
+La request viaja por el flujo authentication -> authorization -> admission controllers, cuando llega a esta última dispara el webhook mutating admission webhook o validating admission webhook según corresponda, y al server correspondiente se le pasa un objeto JSON `AdmissionReview` con información de la request. Entonces el servidor responde con otro objeto `AdmissionReview` indicando si la request está permitida o si no.
+
+Para configurar todo esto:
+
+1. Desplegar el Admission Webhook Server. Este servidor tiene que tener implementada la lógica de aceptar o rechazar requests, y de aceptar y responder requests con el formato que el webhook espera. En caso de desplegarlo dentro del clúster, hacerlo a través de un Deployment + un Service para hacerlo accesible.
+2. Configurar el Admission Webhook Server.
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: "pod-policy.example.com"
+webhooks:
+- name: "pod-policy.example.com"
+  clientConfig:
+    url: "https://external-server.example.com" # única key que hay que poner en caso de tener servidor externo
+    service:
+      namespace: "webhook-namespace"
+      name: "webhook-service"
+    caBundle: "..."
+  rules: # especifica cuándo se llama al admission webhook server
+  - apiGroups: [""]
+    apiVersions: ["v1"]
+    operations: ["CREATE"]
+    resources: ["pods"]
+    scope: "Namespaced"
+```
+
+Por resumir:
+
+1. Flujo de una request: kubectl -> authentication -> authorization -> admission controllers -> acción.
+2. Admission Controllers: Admission Webhook Server + ValidatingWebhookConfiguration + MutatingWebhookConfiguration.
 
 ---
 
