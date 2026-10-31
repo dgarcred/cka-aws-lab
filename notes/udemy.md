@@ -728,7 +728,23 @@ Por resumir:
 
 ### Monitor Cluster Components
 
+Kubernetes no viene con una solución de monitorización, pero hay muchas herramientas open source que sirven para esto:
+
+- Metrics Server
+- Prometheus
+- Elastic Stack
+
+Se puede tener un Metrics Server por clúster. Guarda la información obtenida de los nodos en memoria, no en disco; por tanto, no se puede ver información histórica. Para esto habría que utilizar otra herramienta.
+
+El kubelet tiene un componente que se llama `cAdvisor` que es responsable de recuperar las métricas de rendimiento de los pods y exponerlas a través de la API del kubelet para que el apiserver las pueda ver.
+
+Para instalar metrics-server: `kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml`
+
+Comandos que utilizan la información del metrics server: `kubectl top nodes`, `kubectl top pods`
+
 ### Managing Application Logs
+
+Nada importante en el curso de Mumshad.
 
 ---
 
