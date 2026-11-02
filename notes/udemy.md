@@ -982,9 +982,65 @@ El VPA puede funcionar en cuatro modos diferentes:
 
 ### OS Upgrades
 
+El tiempo que tarda un pod en volver a estar ok se conoce como pod eviction timeout, este valor se establece en el controller manager y por defecto es de 5 minutos (tolerationSeconds: 3600).
+
+Comandos para mantenimiento de nodos:
+
+- `kubectl cordon node01`. Acordona el nodo. Lo marca como Unschedulable para que no le entre más carga.
+- `kubectl drain node01`. Acordona el nodo y evicta todos los pods que tiene, dejándolo sin carga. Ver flags disponibles.
+- `kubectl uncordon node01`. Desacordona el nodo.
+
 ### Kubernetes Releases
 
+En `kubectl get nodes` se puede ver la versión de kubernetes que tiene el clúster. Todos los componentes del control plane tienen la misma versión v1.XX.Y: kube-apiserver, controller-manager, kube-scheduler, kubelet, kube-proxy, kubectl.
+
+Algunos componentes no tienen la misma versión, ya que son proyectos separados de kubernetes:
+
+- ETCD cluster.
+- CoreDNS.
+
 ### Cluster Upgrade
+
+Los componentes del control plane pueden estar en versiones diferentes, pero:
+
+- Ninguno puede estar en una versión superior a la del api-server.
+- El controller manager y el kube scheduler pueden estar hasta una versión por debajo del api server.
+- El kubelet y el kube-proxy pueden estar hasta tres versiones por debajo del api server.
+- El kubectl puede estar hasta una versión por encima del apiserver y hasta una versión por debajo.
+
+Kubernetes solo soporta las tres últimas versiones lanzadas, la cuarta pasa a Un-supported. Se recomienda actualizar versión minor a minor, una a una. Varias formas de actualizar kubernetes:
+
+- En un clúster en un proveedor cloud, es muy sencillo, es automático.
+- En un clúster con kubeadm: `kubeadm upgrade plan`, `kubeadm upgrade apply`, etc.
+- En un clúster instalado manualmente, actualizar componente a componente manualmente.
+
+Primero se actualizan los nodos maestros y luego los workers. En caso de haber un único nodo maestro, mientras este se actualiza el clúster sigue operativo prestando servicio pero no se puede utilizar la api ni hacer nada contra el clúster: los controller managers no funcionan, etc.
+
+Los workers se actualizan uno a uno para que no haya pérdida de servicio. En cloud hay otra estrategia: incluir nuevos nodos en la nueva versión, mover la carga, y retirar los nodos en la versión antigua.
+
+La herramienta kubeadm utiliza la misma versión que kubernetes, por tanto hay que actualizarla también antes del upgrade plan. Utilizar este comando para planificar la actualización del cluster de kubernetes. Kubeadm no actualiza el kubelet de cada nodo, esto hay que hacerlo manualmente. Con kubeadm entonces sería (en los master):
+
+0. `kubectl drain node01`
+1. `apt-get upgrade -y kubeadm=x.y.z`
+2. `kubeadm upgrade plan`
+3. `kubeadm upgrade apply v1.xx.y`
+4. `kubectl get nodes` sigue mostrando la versión vieja ya que esto muestra la versión del kubelet instalado en cada clúster.
+
+Actualizar el kubelet:
+
+1. `apt-get upgrade -y kubelet=x.y.z`
+2. `systemctl restart kubelet`. Ahora el `k get nodes` sí mostrará la nueva versión.
+
+En los worker:
+
+1. `kubectl drain node01`
+2. `apt-get upgrade -y kubeadm=x.y.z`
+3. `apt-get upgrade -y kubelet=x.y.z`
+4. `kubeadm upgrade node config --kubelet-version v1.xx.y`
+5. `systemctl restart kubelet`
+6. `kubectl uncordon node01`
+
+Ver enlace: [Actualizando kubeadm clusteres](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/).
 
 ### Backup and Restore Methods
 
