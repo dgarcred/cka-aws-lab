@@ -752,17 +752,229 @@ Nada importante en el curso de Mumshad.
 
 ### Rolling Updates and Rollbacks
 
+Cuando se crea un Deployment, se crea un nuevo rollout. Este rollout crea el ReplicaSet, que se almacena como una **revision** del deployment (Revision 1).
+
+Cuando se modifique el Deployment en el futuro, se crea un nuevo rollout que crea una nueva revisión (2).
+
+Esto funciona así para tener acceso al histórico de versiones de un Deployment y poder hacer rollback a cualquier versión.
+
+Para ver el estado de un rollout: `kubectl rollout status deployment/mi-deployment`
+
+Para ver el histórico de un deployment: `kubectl rollout history deployment/mi-deployment`
+
+Para analizar una revisión concreta (hace un describe de esa versión): `kubectl rollout history deployment/my-deploy --revision n`
+
+Hay dos estrategias de despliegue:
+
+- **Recreate**. Elimina todas las réplicas existentes y levanta las nuevas con la nueva versión. Mala estrategia ya que hay pérdida de servicio.
+- **Rolling Update**. Elimina réplicas antiguas una a una, y las va actualizando. Es la estrategia de despliegue por defecto. Dos parámetros: **maxUnavailable**, que indica cuántos pods pueden estar no disponibles durante la actualización; **maxSurge**, que indica cuantos pods adicionales puede crear kubernetes temporalmente durante la actualización, es decir, la suma total de los pods viejos y los pods nuevos. Combinación recomendada: maxUnavailable 0 (para no perder servicio), maxSurge 1 (permitir un pod extra).
+
+También se puede actualizar la imagen de un Deployment con `kubectl set image deployment/my-deployment nginx=nginx:1.9.1`
+
+Se puede ver en los eventos de un deployment, ante un nuevo rollout, la estrategia que se está utilizando: si se escala el replicaset a 0 y luego escala el nuevo a las réplicas que se tenían, es Recreate; si va escalando el replicaset viejo a 0 uno a uno y escalando el nuevo uno a uno, es Rolling Update.
+
+Cuando se actualiza el Deployment, este crea una nueva ReplicaSet.
+
+Para hacer un rollback: `kubectl rollout undo deployment/my-deployment`. Esto lo que hace es que el deployment utilice el replicaset antiguo.
+
+Para ir a una revisión concreta: `kubectl rollout undo deployment/my-deploy --to-revision n`
+
 ### Configure Applications
 
-### Scale Applications
+En un Dockerfile, la diferencia entre entrypoint y cmd es que entrypoint se ejecuta siempre y es un comando, y cmd es una lista de un comando + parámetos para ese comando, y se le pueden pasar en el comando docker run. Se suelen combinar: en el entrypoint se pone el comando, y con el cmd se pasan parámetros para ese comando, que luego se pueden sobreescribir en el docker run.
+
+En Kubernetes:
+
+- `.spec.containers[].command: ["sleep"]`. Es como el entrypoint en un dockerfile. Lo sobreescribe.
+- `.spec.containers[].args: ["10"]`. Es como el cmd en un dockerfile. Lo sobreescribe.
+
+**Variables de entorno**. Tres tipos diferentes:
+
+- `.spec.containers[].env[].name y .value: pink`. Se pasa el valor en texto plano.
+- `.spec.containers[].env[].name y valueFrom.configMapKeyRef: cm`. Se pasa el valor a través de un configmap.
+- `.spec.containers[].env[].name y valueFrom.secretKeyRef: secret`. Se pasa el valor a través de un secreto.
+
+**ConfigMaps**. Claves key-valor que se inyectan en un Pod.
+
+- `kubectl create configmap my-configmap --from-literal=key=value --from-literal=key2=value2`
+- `kubectl create configmap my-configmap --from-file=app-config.properties`
+- `kubectl create -f my-configmap.yaml`
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_COLOR: blue
+  APP_MODE: prod
+```
+
+Para inyectarlo en un Pod, se puede hacer de tres maneras diferentes:
+
+- ENV: `.spec.containers[].envFrom[].configMapRef.name: app-config`
+- Single ENV: `.spec.containers[].env[].valueFrom.configMapKeyRef.name y .key`
+- Volume: `.spec.containers[].volumes[].name y .configMap.name: my-cm`
+
+**Secrets**. Igual que los cm pero se guarda la info codificada.
+
+- `kubectl create secret tipo my-secret --from-literal=key=value`
+- `kubectl create -f my-secret.yaml`
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secret
+data:
+  DB_PASS: mypass # así no; hay que ponerla codificada en base64
+```
+
+El comando `kubectl extract` no existe en kubernetes vanilla: esto es de la `oc cli`.
+
+Para inyectar un Secret en un pod, tres maneras diferentes:
+
+- ENV: `.spec.containers[].envFrom[].secretRef.name: app-secret`
+- Single ENV: `.spec.containers[].env[].valueFrom.secretKeyRef.name y .key`
+- Volume: `.spec.containers[].env[].volumes[].name y .secret.name: app-secret`
+
+**Nota**. Los valores de los Secrets se guardan en texto plano en el ETCD. Es posible configurar el clúster para que ciertos recursos se almacenen cifrados en el ETCD. Para ello hay que hacer lo siguiente (guiarse de la documentación oficial). Esto se llama **Cifrado en reposo**:
+
+Ver: [Encrypting Confidential Data at Rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)
+
+- Crear un archivo `EncryptionConfiguration`. En el apartado `providers`, el primer elemento es el que cifra: si está vacío, no hay cifrado. Colocar este archivo en el directorio `/etc/kubernetes/enc/enc.yaml`
+- Añadir al YAML del API server el flag `--encryption-provider-config=/etc/kubernetes/enc/enc.yaml`
+- Añadir al YAML del API server el volume y el volumeMount para montar este archivo en el pod del apiserver
+
+Después de aplicar la configuración de encriptación en el clúster, para encriptar por ejemplo todos los secretos:
+
+- `kubectl get secrets -A -o json | kubectl replace -f -`
 
 ### Multi Container Pods
 
-### Init Containers
+Los contenedores de un mismo pod:
+
+- Tienen el mismo ciclo de vida.
+- Comparten red (se pueden referir entre ellos con localhost).
+- Tienen acceso a los mismos volúmenes de almacenamiento.
+
+Patrones de diseño:
+
+- **Co-located Containers**. Co existen. No hay orden a la hora de arrancar los contenedores. `pod.spec.containers[]`
+- **Init Containers**. Arrancan primero, hacen su trabajo y cuando lo terminan (con exit 0, es decir, con éxito) mueren y arranca el contenedor principal. Arranca el primero de la lista, cuando termina arranca el siguiente, y así hasta el main container. `pod.spec.initContainers[]`. Si un initContainer falla, el Pod entero se reinicia y todos los init containers se vuelven a levantar desde el principio.
+- **Sidecar Containers**. Arrancan primero, hacen su trabajo y cuando lo terminan, siguen viviendo al lado del contenedor principal. Igual que los initContainers pero con restartPolicy: Always. `pod.spec.initContainers[].restartPolicy: Always`
+
+Un **Ephemeral Container** es un contenedor temporal de depuración que se añade dinámicamente a un Pod en ejecución. Se usa principalmente con kubectl debug para inspeccionar aplicaciones sin reiniciarlas. Disponible como característica estable desde Kubernetes 1.25.
+
+Opciones de restart de Pods (`restartPolicy`):
+
+- **Always**. Por defecto. Reinicia el contenedor tras cualquier exit, independientemente del código del exit.
+- **OnFailure**. Reinicia el contenedor solo tras un exit que no sea exit 0.
+- **Never**. Nunca reinicia el contenedor.
 
 ### Self Healing Applications
 
+**Nota**. Esta sección no entra en el CKA. Es del CKAD.
+
+Kubernetes permite definir pruebas para monitorizar constantemente la salud de los contenedores de un Pod. Una prueba es un diagnóstico que se ejecuta periódicamente por el kubelet en un contenedor. Para ejecutar dicha prueba, el kubelet ejecuta código dentro del contenedor o hace una network request. A partir de los resultados de la prueba, kubernetes puede reiniciar contenedores insanos o parar de enviar tráfico a contenedores que no están ready.
+
+**Tipos de pruebas**:
+
+- **Startup probe**. Verifica si una aplicación dentro de un contenedor ha arrancado. Si está configurada, kubernetes no ejecuta liveness ni readiness probes hasta que la startup probe finaliza con éxito. Esta prueba solo se ejecuta en el arranque, a diferencia de la liveness y la readiness, que se ejecutan periódicamente. Si la startup probe falla, el kubelet mata el contenedor, y se activa su restartPolicy.
+- **Liveness probe**. Determina cuándo reiniciar un contenedor, por posibles fallos que impidan el funcionamiento normal de la aplicación. Si falla un número de veces mayor al umbral establecido, el kubelet reinicia el contenedor. No esperan a que las readiness probes terminen con éxito: si se quiere esperar antes de ejecutar una liveness probe, se puede o bien configurar initialDelaySeconds o usar una startup probe. Han de ser utilizadas con cuidado.
+- **Readiness probe**. Determinan cuando un contenedor está listo para recibir tráfico. Es útil para esperar a aplicaciones que ejecutan tareas iniciales que consumen tiempo, como establecer conexiones de red, cargar archivos, preparar cachés, etc. Si devuelven un estado Failed, el EndpointSlice controller elimina la IP del Pod de los EndpointSlices de todos los Servicios que matchean con el Pod. Al igual que la liveness probe, la readiness se ejecuta en el contenedor durante todo su ciclo de vida.
+
+**Cuando usar cada prueba**:
+
+- **Startup probe**. Pods que tienen contenedores que les lleva tiempo estar operativos. Si hay configurada una liveness pero el contenedor arranca en más tiempo que initialDelaySeconds + failureThreshold * periodSeconds, se debería cambiar a una startup probe que compruebe el mismo endpoint.
+- **Liveness probe**. Realmente no es necesario ya que el kubelet aplicará la restartPolicy del pod cuando este muera. Un patrón de configuración de liveness es utilizar el mismo HTTP endpoint que la readiness, pero con un mayor failureThreshold. Esto asegura que el pod se vea en un estado not ready antes de que sea hard-killed.
+- **Readiness probe**. Para empezar a mandar tráfico a un Pod solo cuando una prueba sea exitosa. Puede ser parecido a la liveness, pero la existencia de la readiness probe significa que el Pod arrancará sin recibir tráfico y solo empezará a hacerlo cuando esta prueba sea exitosa.
+
+**Mecanismos de chequeo**. Diferentes maneras de comprobar el estado de un contenedor a través de una prueba. Cada prueba debe definir exactamente un único mecanismo de entre los siguientes:
+
+- exec.
+- grpc.
+- httpGet.
+- tcpSocket.
+
+**Resultados de las pruebas**:
+
+- Success.
+- Failure.
+- Unknown.
+
+**Campos de configuración**. Luego cada tipo de prueba puede tener más campos de configuración.
+
+- initialDelaySeconds.
+- periodSeconds.
+- timeoutSeconds.
+- successThreshold.
+- failureThreshold.
+- terminationGracePeriodSeconds.
+
 ### Autoscaling
+
+El autoescalado es la capacidad de actualizar la cantidad de recursos disponibles en función de la carga.
+
+**Dos tipos de escalado**.
+
+- Escalado de la infraestructura del clúster.
+- Escalado de cargas de trabajo.
+
+**Dos estrategias de escalado**:
+
+- Escalado Horizontal. Clúster: añadir más nodos. Deployments: añadir más pods.
+- Escalado Vertical. Clúster: aumentar recursos de un nodo. Deployments: aumentar recursos de un pod.
+
+**Dos formas de realizar el escalado**:
+
+- Manual. Clúster: añadir un nodo y ejecutar `kubeadm join ...`. Workloads: subir requests y limits de un deployment.
+- Automática. Clúster: Cluster Autoscaler. Workloads: HPA y VPA.
+
+**Cluster Autoscaler**.
+
+**HorizontalPodAutoscaler**. Es la configuración para un escalado horizontal de un pod, que automáticamente gestiona las réplicas de cualquier recurso implementando el escalado del subrecurso basado en las métricas especificadas. Se necesita que esté instalado el metrics server, ya que el HPA lo ataca para escalar a partir de las métricas. Disponible a partir de kubernetes 1.23.
+
+Crear hpa de forma manual: `kubectl autoscale deployment my-deploy --cpu-percent=50 --min=1 --max=10`
+
+**In-Place Pod resizing**. Siempre que se modifican los resources de un contenedor, el pod se reinicia. Para evitar que se reinicie, activar la feature `InPlacePodVerticalScaling=true`. Clicar para ver más acerca de [feature gates](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/). Estas se pueden habilitar o desactivar por cada componente del clúster.
+
+Una feature gate puede tener varios niveles de madurez:
+
+- **Alpha**. Deshabilitada por defecto. Puede tener bugs. Utilizar solo en clústeres de test.
+- **Beta**. Comúnmente habilitada por defecto. Ha sido correctamente testeada.
+- **GA (General Availability) | Stable**. Siempre habilitada por defecto.
+- **Deprecated**. Deprecada.
+
+**Limitaciones de In-Place Pod Resizing**:
+
+- Solo se pueden cambiar recursos de CPU y memoria.
+- La QoS Class del Pod no puede cambiar.
+- Los init containers y ephemeral containers no pueden ser escalados.
+- Resource requests and limits no pueden ser eliminados una vez establecidos.
+- El memory limit de un contenedor no puede ponerse inferior a su uso actual (se quedará InProgress hasta que baje el uso).
+- Los pods en windows no pueden ser resized.
+
+**VerticalPodAutoscaler**.
+
+Al igual que el HPA, el VPA continuamente monitoriza las métricas, por tanto tiene que estar instalado el metrics-server.
+
+A diferencia del HPA, el VPA no viene instalado en kubernetes, por tanto hay que [instalarlo manualmente](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler).
+
+Tiene tres módulos:
+
+- Admission Controller. Reinicia el pod con los nuevos valores.
+- Recommender. Obtiene información del metrics server y crea recomendaciones.
+- Updater. Elimina el Pod en base a lo que dice el recommender.
+
+El VPA puede funcionar en cuatro modos diferentes:
+
+- Off. Solo recomienda, no modifica nada. Las recomendaciones se almacenan en el status del objeto vpa.
+- Initial. Solo modifica en la creación de los pods, no después (solo aplica a los nuevos, no a los existentes).
+- Recreate. Evicta pods si sus requests difieren considerablemente de las recomendaciones.
+- Auto (deprecado). Es como recreate.
+- InPlaceOrRecreate. Intenta actualizar los resource requests y limits del pod sin reiniciarlo siempre y cuando sea posible.
+- InPlace. Usa in-place pod resize feature para aplicar cambios sin disruptar el pod (sin reiniciarlo o evictarlo). A diferencia de InPlaceOrRecreate, este modo nunca recurre al evictamiento: si falla, lo intenta más adelante. Nunca evicta.
 
 ---
 
