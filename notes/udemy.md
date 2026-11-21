@@ -1042,9 +1042,99 @@ En los worker:
 
 Ver enlace: [Actualizando kubeadm clusteres](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/).
 
-### Backup and Restore Methods
+Practicar actualización en un clúster de CKA de `killercoda`.
 
-### ETCDCTL and ETCDUTL
+**RESUMEN de la actualización de un clúster con kubeadm:**
+
+1. **Analizar y actualizar el repositorio de paquetes**.
+
+    a. Ver listado de repositorios: `ls -l /etc/apt/sources.list.d`
+
+    b. Inspeccionarlos: `cat /etc/apt/sources.list.d/kubernetes.list`
+
+    c. Ver de qué repositorio viene un paquete: `sudo apt-cache policy kubeadm`
+
+    d. Si el salto va a ser de minor (v1.36 a v1.37), hay que modificar el archivo `/etc/apt/sources.list.d/kubernetes.list`, y cambiar `https://pkgs.k8s.io/core:/stable:/v1.36/deb/` por `https://pkgs.k8s.io/core:/stable:/v1.37/deb/`.
+
+2. **Determinar a qué versión de kubernetes se va a saltar**. Después de haber actualizado la configuración de las ramas del repositorio `kubernetes.list`, ejecutar `sudo apt update` y `sudo apt-cache madison kubeadm` para ver las versiones disponibles en el repositorio para descargar kubeadm, ya que primero hay que actualizar esta herramienta a la versión objetivo de kubernetes que se quiere instalar.
+
+3. Actualizar nodos del control plane.
+
+    a. Elegir un nodo del control plane primero. Debe tener el archivo `/etc/kubernetes/admin.conf`
+
+    b. Drenarlo: `kubectl drain master01 --ignore-daemonsets`
+
+    c. Actualizar kubeadm: `sudo apt-mark unhold kubeadm && sudo apt-get update && sudo apt-get install kubeadm='version de madison' -y && sudo apt-mark hold kubeadm`
+
+    d. Comprobar version: `kubeadm version`
+
+    e. Verificar el plan de actualización: `<sudo> kubeadm upgrade plan`. Este comando comprueba que el clúster puede ser actualizado, y descarga las versiones a las que se puede actualizar, además de mostrar una tabla con la versión de los estados de configuración de los componentes. Además, automáticamente renueva los certificados que gestiona en el nodo (se puede deshabilitar esto con `--certificate-renewal=false`).
+
+    f. Actualizar: `<sudo> kubeadm upgrade apply v1.37.x`
+
+    g. Actualizar manualmente el plugin del proveedor de CNI. Comprobar las instrucciones de cada proveedor en [addons](https://kubernetes.io/docs/concepts/cluster-administration/addons/).
+
+    h. Para el resto de los nodos control plane: `<sudo> kubeadm upgrade node`. No es necesario volver a ejecutar `kubeadm upgrade plan` ni actualizar el CNI provider plugin.
+
+    i. Actualizar kubelet y kubectl: `sudo apt-mark unhold kubelet kubectl && sudo apt-get update && sudo apt-get install -y kubelet='1.37.x-*' kubectl='1.37.x-*' && sudo apt-mark hold kubelet kubectl`
+
+    j. Reiniciar el kubelet. `sudo systemctl daemon-reload && sudo systemctl restart kubelet`
+
+4. Actualizar worker nodes.
+
+    a. Hay que tener en cuenta la carga del clúster, para ir de n en n workers.
+
+    b. El procedimiento cambia si son linux o windows.
+
+NOTAS.
+
+- Para el CKA, hay que tener en cuenta que kubeadm es una herramienta que se ejecuta en los nodos, no desde fuera del clúster. Habrá que hacer SSH al nodo correspondiente, y se ejecutarán los comandos desde ahí.
+
+- Se actualizan tres componentes: kubeadm, componentes del control plane, y el kubelet.
+
+### Backup and Restore Methods. ETCDCTL & ETCDUTL
+
+Comandos de backup:
+
+- `kubectl get all -A -o yaml > all-deploy-services.yaml`
+
+Lo correcto a la hora de hacer un backup es hacer el backup del propio ETCD.
+
+Para hacer un backup del etcd: `etcdctl snapshot save etcd.db`
+
+Para ver el estado del backup: `etcdctl snapshot status etcd.db --write-out=table`
+
+Para restaurar el clúster a este backup del ETCD:
+
+1. Parar el api-server: `systemctl stop kube-apiserver`
+
+2. Restaurar: `etcdctl snapshot restore etcd.db --data-dir /var/lib/etcd-from-backup`
+
+3. Cambiar la configuración del ETCD para que el --data-dir apunte a este nuevo directorio.
+
+4. Reiniciar servicio: `systemctl daemon-reload && systemctl restart etcd`
+
+5. Arrancar el api-server: `systemctl start kube-apiserver`
+
+NOTAS:
+
+- Asegurarse de que `etcdctl` está en versión 3.x antes de ejecutar cualquier comando: `etcdctl version`.
+
+- En cada comando `etcdctl` hay que poner los siguientes flags:
+
+```bash
+ETCDCTL_API=3 etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  snapshot save /backup/etcd-snapshot.db
+```
+
+- Diferencia entre etcdctl y etcdutl:
+
+  - **etcdctl**. Cliente para interactuar con un clúster etcd en ejecución. Sirve para crear snapshots.
+  - **etcdutl**. Utilidad offline para operaciones administrativas sobre snapshots y datos. Sirve para operar sobre snapshots: verificarlos, restaurarlos, inspeccionarlos.
 
 ---
 
