@@ -1142,9 +1142,205 @@ ETCDCTL_API=3 etcdctl \
 
 ### Kubernetes Security Primitives
 
+Cuando se piensa en seguridad en Kubernetes, hay que responder a dos preguntas, relativas al API Server:
+
+- ¿Quién puede acceder?: Mecanismos de **Autenticación**
+- ¿Qué pueden hacer?: Mecanismos de **Autorización**
+
+Varias formas de Autenticación:
+
+- Static Token file
+- Certificates
+- External Authentication Providers - LDAP
+- Service Accounts
+
+Varias formas de Autorización:
+
+- RBAC Authorization (Role Based Access Control)
+- ABAC Authorization (Attribute Based Access Control, obsoleto)
+- Node Authorization
+- Webhook Mode
+
+Toda la comunicación entre los componentes del control plane del clúster se realiza de forma cifrada con **TLS Certificates**.
+
+La comunicación entre las aplicaciones desplegadas en el clúster: por defecto cada pod puede acceder al resto de pods del clúster, en cualquier namespace, pero se puede restringir la comunicación entre ellos a través del uso de NetworkPolicies.
+
 ### Authentication
 
+Se pueden tener varios tipos de usuarios accediendo al clúster:
+
+- Administradores (usuario)
+- Desarrolladores (usuario)
+- Bots (service account)
+- Agentes IA (service account)
+
+En kubernetes no se puede crear usuarios tal cual, no se puede hacer kubectl create user user1, pero sí se pueden crear serviceaccounts.
+
+Esta sección se centra en la autenticación de usuarios reales (y no service accounts).
+
+Toda autenticación de usuarios se realiza contra el kube-apiserver, ya sea por acceso por kubectl o atacando directamente a la api de kubernetes.
+
+Hay varios mecanismos de autenticación:
+
+- Static Token File. Simple y antiguo. Fichero CSV local que el kube-apiserver carga al arrancar y que contiene una lista de tokens válidos. No se recomienda su uso en producción porque los tokens son estáticos, no expiran, no existe rotación automática, los cambios requieren reiniciar el API server.
+- Certificates. Lo veremos más adelante.
+- Identity Services. Lo veremos más adelante.
+
 ### TLS
+
+Formación inicial de TLS. Competencias que hay que saber:
+
+1. ¿Qué son los certificados TLS?
+2. ¿Cómo se generan?
+3. ¿Cómo se observan?
+4. ¿Cómo usa kubernetes los certificados?
+5. ¿Cómo se configuran?
+6. ¿Cómo se hace troubleshooting de problemas relacionados con certificados?
+
+**Qué son**. Claves que se utilizan para cifrar archivos en texto plano, para que la comunicación entre dos actores se realice de forma cifrada, y si un atacante roba la información, no pueda hacer nada con ella porque está cifrada.
+
+- **Encriptación simétrica**. Misma clave para encriptar y decriptar los datos.
+- **Encriptación asimétrica**. Diferente clave para encriptar y decriptar los datos. Private Key (privado) + Public Lock (público). El public solo puede ser decriptado con esa única private.
+
+Para generar par de claves privada y pública (SSH): comando `ssh-keygen`. Genera id_rsa (clave privada) y id_rsa.pub (clave pública). En el servidor se pone la pública y el cliente usa la privada para acceder. Cada usuario puede generar su par de claves, y se coloca la pública en los servidores para que puedan acceder con su privada.
+
+Para generar profesionalmente claves privada y pública, no tan adaptadas a ssh, ejecutar el comando `openssl genrsa -out kube.key 1024`
+
+Por tanto un certificado contiene información de la clave pública, nombres DNS, y lo más importante, quién lo ha firmado.
+
+Los certificados que son autofirmados se llaman **Self-Signed Certificates**: automáticamente no son seguros porque los has firmado tú. Para obtener un certificado firmado por una entidad en la que confíen los navegadores web, aparece el concepto de Certificate Authority (CA). Son organizaciones que pueden firmar legítimamente los certificados.
+
+Hay que crear un **Certificate Signing Request (CSR)** para que lo firmen estas CAs, comando: `openssl req -new -key kube.key -out kube.csr -subj "/C=US/ST=CA/O=MyOrg, Inc./CN=kube.com"` y esto genera kube.key y kube.csr. Luego, la CA valida la información del certificado, y lo devuelve firmado.
+
+Para asegurar que la CA es legítima, hay que cargar en el navegador la public key de dicha CA para que este confíe en todos los certificados firmados por esa CA.
+
+El servidor, para comprobar que el cliente es legítimo, puede solicitar al cliente un par de claves válidas.
+
+Toda esta infraestructura y la gestión de certificados se denomina como PKI: Public Key Infrastructure.
+
+Convenciones:
+
+- Certificados con Public Keys suelen ser .crt y .pem
+- Certificados con Private Keys suelen ser .key y .key.pem
+
+### TLS in Kubernetes
+
+La comunicación del administrador con el api server ha de estar cifrada, así como la comunicación entre todos los componentes del clúster de kubernetes.
+
+Servidores + Certificados de servidores, para autenticar a sus clientes:
+
+- **API Server**: apiserver.crt | apiserver.key
+- **ETCD Server**: etcd-x-server.crt | etcd-x-server.key
+- **Kubelet Server**: kubelet.crt | kubelet.key
+
+Clientes + Certificados de clientes, para autenticarse contra los servidores:
+
+- **Administrador del clúster**: admin.crt | admin.key
+- **Scheduler**: scheduler.crt | scheduler.key
+- **Controller Manager**: controller-manager.crt | controller-manager.key
+- **Kube Proxy**: kube-proxy.crt | kube-proxy.key
+- **API Server -> ETCD**: apiserver-etcd-client.crt | apiserver-etcd-client.key. El API Server es el único componente que se comunica con el clúster ETCD. Como cliente del servidor etcd puede utilizar los mismos certificados que utiliza como servidor, pero se recomienda utilizar otros certificados nuevos.
+- **API Server -> Kubelet**: apiserver-kubelet-client.crt | apiserver-kubelet-client.key. El API Server se comunica como cliente con el kubelet de cada nodo
+- **Kubelet -> API Server**: kubelet-client.crt | kubelet-client.key.
+
+Kubernetes obliga a que haya al menos una CA en el clúster. Puede haber más de una: por ejemplo, una para todos los componentes del clúster, y otra específica para el ETCD. La CA utilizada tiene su propio par de claves: ca.crt | ca.key
+
+Generación de los certificados. Para generar los certificados del clúster de kubernetes, hay varias herramientas que se pueden utilizar: EASYRSA, OPENSSL, CFSSL, etc. La más común es OPENSSL.
+
+- **Generación de la CA**
+
+```bash
+# Generar ca.key
+openssl genrsa -out ca.key 2048
+
+# Generar CSR (Certificate Signing Request)
+openssl req -new -key ca.key -subj "/CN=KUBERNETES-CA" -out ca.csr
+
+# Firmar los certificados
+openssl x509 -req -in ca.csr -signkey ca.key -out ca.crt
+```
+
+- **Claves del Usuario Administrador (kube-admin)**
+
+```bash
+# Generar admin.key
+openssl genrsa -out admin.key 2048
+
+# Generar CSR - Importante la unidad organizativa del usuario en el CSR: lo veremos más adelante
+openssl req -new -in admin.key -subj "/CN=kube-admin/OU=system:masters" -out admin.csr
+
+# Firmar clave, generando admin.crt
+openssl x509 -req -in admin.csr -CA ca.crt -CAkey ca.key -out admin.crt
+```
+
+- **Generación del resto de certificados para clientes**: misma metodología. Utilizar system en la OU.
+
+- **Generación de certificados para ETCD**. Mismo procedimiento. En caso de HA, hay que generar otro certificado para los nodos del clúster ETCD.
+
+- **Generación de certificados para API Server**. Es el componente más famoso: todos los componentes del clúster hablan con él. El procedimiento varía ya que tiene varios DNS.
+
+```cnf
+# openssl.cnf
+[req]
+req_extensions = v3_req
+distinguished_name = req_distinguished_name
+[v3_req]
+basicConstraints = CA:FALSE
+keyUsage = nonRepudiation,
+subjectAltName = @alt_names
+[alt_names]
+DNS.1 = kubernetes
+DNS.2 = kubernetes.default
+DNS.3 = kubernetes.default.svc
+DNS.4 = kubernetes.default.svc.cluster.local
+IP.1 = 10.96.0.1
+IP.2 = 172.17.0.87
+```
+
+```bash
+# Generar CSR
+openssl req -new -key apiserver.key -subj "/CN=kube-apiserver" -out apiserver.csr -config openssl.cnf
+
+# Firmar la key, generando el crt
+openssl x509 -req -in apiserver.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out apiserver.crt -extensions v3_req -extfile openssl.cnf -days 1000
+
+# Colocar en las rutas especificadas en la configuración del kube-apiserver
+```
+
+- **Generación de certificados para Kubelet Server**. Generar un par de claves para cada nodo del clúster, usando el nombre del nodo como sufijo de las claves, y referenciando a estas claves en el KubeletConfiguration.
+
+- **Generación de certificados para kubelet como cliente del api server**. Igual, generar un par de claves para cada nodo, y utilizar el system:node:node-name en la OU del CSR.
+
+El concepto de certificado solo recoje la parte pública de las claves, es decir, solo tiene la clave pública e información relacionada con esta. El concepto certificado no hace referencia a la clave privada.
+
+### View Certificates Details
+
+Lo primero es saber cómo fue levantado el clúster: The Hard Way vs kubeadm vs proveedor cloud.
+
+Por cada componente del clúster, lo ideal es sacar información de todos sus certificados:
+
+- Componente (kube-apiserver | etcd | kubelet | kube-scheduler | kube-controller-manager | kube-proxy)
+- Tipo (Servidor | Cliente -de quién-)
+- Certificate Path
+- CN Name
+- ALT Names
+- Organization
+- Issuer
+- Expiration
+
+En un clúster levantado con kubeadm:
+
+1. Observar rutas de certificados en la configuración del API Server en /etc/kubernetes/manifests/kube-apiserver.yaml
+
+2. Ver detalles del certificado del apiserver: `openssl x509 -in /etc/kubernetes/pki/apiserver.crt -text -noout`
+
+3. Mismo procedimiento para el resto de certificados.
+
+4. Troubleshooting de certificados: comprobar que los certificados tienen los CN Name correctos, así como los ALT Names, que los certificados forman parte de la organización (OU) correcta (system:masters, system:node:..., etc.), que están firmados por el issuer correcto, y que no han expirado.
+
+Si algún componente del control plane está caído, los comandos kubectl seguramente no funcionen. Por tanto para hacer troubleshooting, analizar logs desde algún nodo control plane con el comando `crictl logs contenedor01`
+
+Ver sección [PKI certificates and requirements](https://kubernetes.io/docs/setup/best-practices/certificates/)
 
 ### Certificates API
 
