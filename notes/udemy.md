@@ -1509,6 +1509,59 @@ En una instalación con kubeadm: `--authorization-mode=Node,RBAC`
 
 ### RBAC - Role Based Access Controlls
 
+Ver documentación: [Using RBAC Authorization](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+
+Lo primero es crear un recurso `Role`. Ejecutar `kubectl explain role`
+
+Ver documentación: [Role](https://kubernetes.io/docs/reference/kubernetes-api/rbac/role-v1/)
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: developer-role
+  namespace: dev # solo se aplicará el rol en el namespace seleccionado
+rules:
+- apiGroups: [""] # "" representa el core API group y "*" representa todos los API groups
+  resources: ["pods"]
+  verbs: ["list", "get", "create", "update", "delete"] # "*" representa todos los verbs
+- apiGroups: [""]
+  resources: ["configmap"]
+  verbs: ["create"]
+  resourceNames: ["blue", "orange"] # solo aplicaría a los configmaps que se llamen blue y orange
+```
+
+El siguiente paso es linkar este nuevo Role con un usuario, para ello crear un recurso `RoleBinding`. Ejecutar `kubectl explain rolebinding`
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: developer-role-binding
+  namespace: dev # solo se aplicarán los permisos en el namespace seleccionado
+subjects: # información del usuario, es una lista porque pueden ser varios
+- kind: User
+  name: dev-user
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: developer-role
+  apiGroup: rbac.authorization.k8s.io
+```
+
+Para verificar permisos:
+
+```bash
+# Crear Deployment
+kubectl auth can-i create deployment
+
+# Eliminar nodos
+kubectl auth can-i delete node
+
+# Impersonar otros usuarios para comprobar sus permisos
+kubectl auth can-i create deployment --as dev-user --namespace test
+```
+
 ### Cluster Roles
 
 ### Service Accounts
