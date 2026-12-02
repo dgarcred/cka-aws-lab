@@ -1243,6 +1243,8 @@ Clientes + Certificados de clientes, para autenticarse contra los servidores:
 - **API Server -> Kubelet**: apiserver-kubelet-client.crt | apiserver-kubelet-client.key. El API Server se comunica como cliente con el kubelet de cada nodo
 - **Kubelet -> API Server**: kubelet-client.crt | kubelet-client.key.
 
+Ver sección: [PKI certificates and requirements](https://kubernetes.io/docs/setup/best-practices/certificates/)
+
 Kubernetes obliga a que haya al menos una CA en el clúster. Puede haber más de una: por ejemplo, una para todos los componentes del clúster, y otra específica para el ETCD. La CA utilizada tiene su propio par de claves: ca.crt | ca.key
 
 Generación de los certificados. Para generar los certificados del clúster de kubernetes, hay varias herramientas que se pueden utilizar: EASYRSA, OPENSSL, CFSSL, etc. La más común es OPENSSL.
@@ -1312,6 +1314,8 @@ openssl x509 -req -in apiserver.csr -CA ca.crt -CAkey ca.key -CAcreateserial -ou
 - **Generación de certificados para kubelet como cliente del api server**. Igual, generar un par de claves para cada nodo, y utilizar el system:node:node-name en la OU del CSR.
 
 El concepto de certificado solo recoje la parte pública de las claves, es decir, solo tiene la clave pública e información relacionada con esta. El concepto certificado no hace referencia a la clave privada.
+
+En caso de querer generar todos los certificados del clúster de kubernetes por mi mismo, en el siguiente enlace se puede ver todos los que hay que crear: [Certificate Paths](https://kubernetes.io/docs/setup/best-practices/certificates/#certificate-paths)
 
 ### View Certificates Details
 
@@ -1451,6 +1455,35 @@ Hay comandos kubectl que permiten modificar los kubeconfigs:
 - Ver opciones disponibles: `kubectl config -h`
 
 ### API Groups
+
+Hay varios grupos de APIs en la API principal de Kubernetes (production-k8s:6443/)
+
+- /metrics
+- /healthz
+- /version
+- /api
+- /apis
+- /logs
+
+Nos centraremos en /api y en /apis.
+
+- **/api**. **Core API Group**. Es donde todas las funcionalidades core existen: Pod, Service, Secret, ConfigMap, Namespace, Node, PersistentVolume, PersistentVolumeClaim. Es el grupo original de Kubernetes. No tiene nombre de grupo, por eso su endpoint es simplemente: /api/v1
+
+- **/apis**. **Named API Groups**. Conforme Kubernetes creció, meter todos los recursos en /api/v1 se volvió inmanejable. Por eso se introdujeron los API Groups, cada uno con **resources** y una o varias versiones. Sobre cada uno de estos resources hay un listado de operaciones que se puede realizar: list, get, create, delete, update, watch. Estas operaciones se denominan **verbs**.
+
+  - /apps. /v1/deployments, /v1/statefulsets, etc.
+
+  - /extensions.
+
+  - /networking.k8s.io. /v1/networkpolicies, etc.
+
+  - /storage.k8s.io.
+
+  - /authentication.k8s.io.
+
+  - /certificates.k8s.io. /v1/certificatesigningrequest, etc.
+
+Ver documentación: [API Groups](https://kubernetes.io/docs/reference/kubernetes-api/group-versions/)
 
 ### Authorization
 
