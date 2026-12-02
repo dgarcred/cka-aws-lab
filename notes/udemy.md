@@ -1487,6 +1487,26 @@ Ver documentación: [API Groups](https://kubernetes.io/docs/reference/kubernetes
 
 ### Authorization
 
+Una vez que el usuario se ha autenticado correctamente, ahora entra en juego la Authoritzation, es decir, qué cosas puede hacer sobre qué recursos.
+
+Diferentes formas / modos de Authorization:
+
+- Node. El Node Authorizer es el que se encarga de gestionar la autorización de los kubelets al api server. El certificado que presenta el kubelet tiene el grupo system:node:node01. Es decir, cualquier usuario perteneciente al grupo system:node es autorizado por el Node Authorizer y tiene permisos para hacer todo lo que necesite hacer un Kubelet.
+
+- ABAC. Attribute Based Access Control. Especificas en un archivo de configuración cargado en el API Server qué usuarios tienen qué permisos sobre qué recursos. Sin embargo, cada vez que hay que hacer un cambio, hay que modificar este archivo y reiniciar el API Server.
+
+- RBAC. Role Based Access Control. Se definen roles, y luego se indica qué usuarios tienen qué roles. Los roles definen permisos sobre recursos.
+
+- Webhook. Herramientas de terceros (como OPA) se pueden conectar a la API de kubernetes a través de webhooks para preguntar si un usuario debería tener acceso a la operación que quiere realizar.
+
+- AlwaysAllow. Siempre permite todo.
+
+- AlwaysDeny. Siempre deniega todo.
+
+El modo de autorización se especifica en el api-server en el flag `--authorization-mode`, por defecto es AlwaysAllow, pero puede ser cualquiera de los mencionados en la lista. Si se tienen varios modos, cada solicitud se autoriza siguiendo el orden de los modos de autorización indicados: es decir, se deniega una, se pasa al siguiente modo.
+
+En una instalación con kubeadm: `--authorization-mode=Node,RBAC`
+
 ### RBAC - Role Based Access Controlls
 
 ### Cluster Roles
@@ -1612,6 +1632,8 @@ Ver documentación: [API Groups](https://kubernetes.io/docs/reference/kubernetes
 ---
 
 ## Sección 14 - Troubleshooting
+
+Se recomienda aprender todos los parámetros que se le pasa a cada componente del Control Plane.
 
 ### Application Failure
 
