@@ -1338,11 +1338,64 @@ En un clúster levantado con kubeadm:
 
 4. Troubleshooting de certificados: comprobar que los certificados tienen los CN Name correctos, así como los ALT Names, que los certificados forman parte de la organización (OU) correcta (system:masters, system:node:..., etc.), que están firmados por el issuer correcto, y que no han expirado.
 
-Si algún componente del control plane está caído, los comandos kubectl seguramente no funcionen. Por tanto para hacer troubleshooting, analizar logs desde algún nodo control plane con el comando `crictl logs contenedor01`
+5. Si algún componente del control plane está caído, los comandos kubectl seguramente no funcionen. Por tanto para hacer troubleshooting, analizar logs desde algún nodo control plane con el comando `crictl logs contenedor01`
 
 Ver sección [PKI certificates and requirements](https://kubernetes.io/docs/setup/best-practices/certificates/)
 
+Ejercicios prácticos:
+
+- Para identificar el certificado utilizado por el api server, observar los flags `--tls-cert-file` y `tls-private-key-file` del contenedor del kube-apiserver. OJO a si te piden identificar el certificado o la clave privada, que no es lo mismo
+
+- ETCD tiene su propia CA, por tanto en el examen es posible que el api server esté caído por error de certificate signed by unknown authority porque se esté apuntando desde el apiserver a la CA de etcd errónea.
+
 ### Certificates API
+
+Para que un nuevo administrador pueda loguearse en el clúster, este tiene que generar una clave privada y mandar un CSR para que yo como admin lo pueda firmar y generarle un certificado. Cada vez que se caduca la sesión hay que generar un nuevo CSR.
+
+La herramienta kubeadm crea un par de claves ca.crt y ca.key y las guarda en el nodo maestro.
+
+Hasta ahora hemos estado firmando CSRs manualmente, pero necesitamos una forma automática de gestionar certificados, firmar CSRs, rotar certificados cuando expiren, etc. Kubernetes viene con una Certificate API que hace todo esto.
+
+Ahora, cuando el administrador recibe un CSR de otro nuevo usuario del clúster, en lugar de entrar al nodo maestro y firmarlo manualmente, crea un objeto kubernetes llamado `CertificateSigningRequest`. Estos objetos se pueden ver con comandos kubectl fácilmente, así como revisar y aprobar los CSRs correspondientes, y compartir los certificados con los usuarios.
+
+Proceso de dar de alta un usuario en el clúster:
+
+1. Usuario crea una key (clave privada): `openssl genrsa -out jane.key 2048`
+
+2. Usuario genera un CSR con la nueva key: `openssl req -new -in jane.key -subj "/CN=jane" -out jane.csr`
+
+3. Usuario envía el CSR al Administrador, que lo pasa a base64: `cat jane.csr | base64 | tr -d "\n"`
+
+4. Administrador crea un `CertificateSigningRequest` a partir de este CSR.
+
+5. Administrador aprueba el nuevo CSR: `kubectl certificate approve jane-csr`
+
+6. Administrador extrae el nuevo certificado público generado, y se lo envía al Usuario: `kubectl get csr jane-csr -o json | jq -r .items[].status.certificate | base64 -d > jane.crt`
+
+7. Administrador verifica el nuevo certificado: `openssl x509 -in jane.crt -text -noout`
+
+8. Administrador crea un usuario kubeconfig para el usuario: `kubectl config set-credentials jane --client-key=jane.key --client-certificate=jane.crt --embed-certs=true`
+
+Todas estas operaciones se realizan automáticamente por el Controller Manager: CSR-APPROVING y CSR-SIGNING. Para ver las claves que utiliza para realizarlo, analizar los siguientes flags del archivo /etc/kubernetes/manifests/kube-controller-manager.yaml: `--cluster-signing-cert-file` y `--cluster-signing-key-file`.
+
+```yaml
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: jane-csr
+spec:
+  signerName: kubernetes.io/kube-apiserver-client
+  expirationSeconds: 600 # seconds
+  usages:
+    - client auth
+  request: <BASE64_ENCODED_CSR>
+```
+
+Ver: [Certificates and Certificate Signing Requests](https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/)
+
+Ejecutar: `kubectl explain csr.spec`
+
+Ejercicio típico del examen CKA: Crear un usuario Jane perteneciente al grupo developers
 
 ### KubeConfig
 
