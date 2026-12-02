@@ -1564,6 +1564,30 @@ kubectl auth can-i create deployment --as dev-user --namespace test
 
 ### Cluster Roles
 
+Los Roles y los RoleBindings son namespaced, es decir, solo aplican al namespace en el que se encuentren.
+
+Los recursos en el clúster pueden ser namespaced (pod) o cluster scoped (node). Los Cluster Scoped resources no necesitan especificación del namespace.
+
+Para ver la lista completa de cada tipo, ejecutar:
+
+- Recursos Namespaced: `kubectl api-resources --namespaced=true`
+- Recursos Cluster Scoped: `kubectl api-resources --namespaced=false`
+
+Los `ClusterRoles` y `ClusterRoleBinding` son para recursos no namespaced (cluster scoped). Por ejemplo, para gestión de nodos, se crea un cluster role.
+
+Los `ClusterRole` y `ClusterRoleBinding` se pueden utilizar también para recursos namespaced, y cuando se utilizan, aplica a todos los namespaces del clúster.
+
+Nota: aprender a crear todos estos recursos de forma imperativa, con comandos kubectl.
+
+Acosumbrarse a impersonar a otros usuarios para comprobar si tienen permisos para hacer ciertas acciones.
+
+NO hay forma de listar los usuarios del clúster, ya que por ejemplo para el usuario Jane:
+
+- Si usas LDAP/AD, podría corresponder a un usuario real del directorio.
+- Si usas OIDC (Keycloak, Azure AD, Okta, etc.), podría ser el username que entrega el proveedor de identidad.
+- Si usas certificados cliente, podría ser el CN del certificado.
+- Si no existe ningún usuario llamado jane, Kubernetes igualmente hará la comprobación RBAC para el nombre "jane".
+
 ### Service Accounts
 
 ### Image Security
