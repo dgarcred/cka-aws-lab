@@ -1399,6 +1399,57 @@ Ejercicio típico del examen CKA: Crear un usuario Jane perteneciente al grupo d
 
 ### KubeConfig
 
+Para no utilizar los siguientes flags en todos los comandos kubectl, se crea el archivo $HOME/.kube/config:
+
+- --server
+- --client-key
+- --client-certificate
+- --certificate-authority
+
+El formato de KubeConfig tiene tres secciones:
+
+- Clusters: Listado de clústeres (development, preproduction, production, etc.)
+- Contexts: Enganchan Users con Clusters. Definen que User Account se utilizará para acceder a qué cluster. Se puede poner un namespace, entonces al cambiar a ese contexto, siempre se estará en ese namespace.
+- Users: Listado de usuarios (admin, dev user, prod user, etc.). Cada uno puede tener diferentes privilegios en cada uno de los clústeres.
+
+Recuerda: en este archivo no se está creando ningún usuario ni definiendo nada nuevo de autenticación. Estamos utilizando usuarios que ya existen con privilegios que ya existen, e indicando a qué clúster vas a acceder con qué usuario.
+
+La relación entre el KubeConfig y los flags del kubectl es la siguiente:
+
+- Clusters: --server
+- Users: --client-key, --client-certificate, --certificate-authority: va en la sección users
+- Contexts: une flag de server con flags de user
+
+```yaml
+# $HOME/.kube/config
+apiVersion: v1
+kind: Config
+clusters:
+  - name: production
+    cluster:
+      certificate-authority: ca.crt
+      # certificate-authority-data: BASE64_CA_CRT_ENCODED
+      server: https://production:6443
+contexts:
+  - name: kube-admin@production
+    context:
+      cluster: production
+      user: kube-admin
+users:
+  - name: kube-admin
+    user:
+      client-certificate: admin.crt
+      # client-certificate-data: BASE64_CRT_ENCODED
+      client-key: admin.key
+      # client-key-data: BASE64_KEY_ENCODED
+```
+
+Hay comandos kubectl que permiten modificar los kubeconfigs:
+
+- Ver la configuración actual: `kubectl config view -kubeconfig=my-custom-config`
+- Cambiar al usuario de pro y al clúster de production: `kubectl config use-context admin-prod@production`
+- Ver opciones disponibles: `kubectl config -h`
+
 ### API Groups
 
 ### Authorization
