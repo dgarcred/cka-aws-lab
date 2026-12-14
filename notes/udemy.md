@@ -1590,6 +1590,33 @@ NO hay forma de listar los usuarios del clúster, ya que por ejemplo para el usu
 
 ### Service Accounts
 
+Dos tipos de cuentas en kubernetes:
+
+- User: identidad de una persona (daniel, jane, etc.).
+- ServiceAccount: identidad de un proceso o aplicación (jenkins, argocd, prometheus, etc.).
+  - Aplicaciones dentro del clúster.
+  - Aplicaciones fuera del clúster.
+
+Los usuarios representan personas y vienen de sistemas externos (LDAP, OIDC, certificados). Las ServiceAccounts representan aplicaciones y son gestionadas por Kubernetes.
+
+Una ServiceAcount es una identidad asociada a un Servicio, contiene un token que es lo que se manda al api server para autenticar el servicio.
+
+Por defecto, cuando un clúster de k8s se arranca de cero, se crea una service account "default" en cada namespace. Automáticamente cuando se crea un pod, se le asigna la service account default (`.spec.serviceAccountName: default`).
+
+La ServiceAccount se monta automáticamente como un volumen "proyected" dentro del pod, se monta en el directorio **/var/run/secrets/kubernetes.io/serviceaccount**. Si listamos el contenido, veremos el token de la service account. Para observar donde está montado, ejecutar el comando `kubectl describe pod`, y mirar en Mounts.
+
+La ServiceAccount "default" viene con muchas limitaciones, se puede modificar.
+
+Se pueden gestionar las ServiceAccounts desde `kubectl`.
+
+Kubernetes automáticamente crea un token de corta duración del ServiceAccount y lo monta en el volumen del pod. El Kubelet automáticamente rota este token, y el token está ligado a la vida del pod, por lo que expira cuando se elimina el pod.
+
+Se puede especificar que no se cree el token del serviceaccount ni se monte automáticamente en el pod, poniendo `automountServiceAccountToken: false` en el YAML del ServiceAccount. También se puede poner esto en el yaml del pod, y aplicará solo a ese pod.
+
+Para las herramientas fuera del clúster que tengan que interactuar con kubernetes, hay que crear un token de una service account manualmente, ejecutar el comando `kubectl create token pipeline-sa --duration 2h`. La duración por defecto es de 1h. Este token se puede pasar a la api de kubernetes en un curl en el header como Authorization Bearer Token.
+
+A las ServiceAccount se les asignan Roles y/o ClusterRoles con RoleBindings/ClusterRoleBindings.
+
 ### Image Security
 
 ### Security Contexts
