@@ -1619,7 +1619,31 @@ A las ServiceAccount se les asignan Roles y/o ClusterRoles con RoleBindings/Clus
 
 ### Image Security
 
+En la sección `image` de un Pod, si solo se pone el nombre y nada más (ejemplo: `nginx`), automáticamente se pone el prefijo `library/nginx`. Ese prefijo es el nombre de la cuenta por defecto donde se almacenan las imágenes oficiales de Docker.
+
+Ahora falta el registro de imágenes, que es otro prefijo: si no se especifica, se asume por defecto que es `docker.io/library/nginx`, es decir, ese docker.io. Hay otros registros que también son muy famosos y utilizados. Por tanto la nomenclatura es: `registro|user/account|image/repository`
+
+Se puede tener un registro de imágenes interno y privado, y que los nodos worker descarguen las imágenes de ese registro. Para que se puedan autenticar contra el registro, hay que tener un Secret de tipo `docker-registry`, este secreto contiene: nombre del servidor, username, password y email del usuario con el que se hará login al registro privado. Tras crear este secreto, hay que indicarlo en el yaml del pod: `.spec.imagePullSecrets[].name`
+
+NOTA. No se necesita crear ese Secret tipo docker-registry (`kubernetes.io/dockerconfigjson) en todos los nodos worker, tiene que existir en el namespace del pod que referencia al docker registry privado.
+
+NOTA. Este Secret se puede asociar a una ServiceAccount (ej: sa:default) para que los nuevos pods que utilicen esa ServiceAccount reciban automáticamente la referencia al secreto, de esta forma no sería necesario definir el imagePullSecrets.
+
+NOTA. El imagePullSecrets resuelve la autenticación, pero los nodos worker necesitan conectividad de red con el registry y confiar en su certificado TLS.
+
 ### Security Contexts
+
+Se puede elegir configurar las opciones de seguridad a nivel de Pod o a nivel de contenedor; si se hace a nivel de Pod, aplicará a todos los contenedores del Pod; si se hace a nivel de contenedor, aplicará solo a ese contenedor, y si se hace en ambas, el de contenedor sobreescribirá al de pod.
+
+En el pod: `.spec.securityContext.*`.
+
+En el contenedor: `.spec.containers[].securityContext.*`
+
+Para agregar Capabilities (Linux Capabilites) al pod/contenedor: `.spec.containers[].securityContext.capabilities.add: ["MAC_ADMIN"]`
+
+Recomendado aplicar `securityContext` a nivel de contenedor: principio de mínimo privilegio: cada contenedor recibe solo los permisos que realmente necesita.
+
+NOTA. A nivel de Pod no se pueden añadir capabilities, esto solo se puede a nivel de contenedor.
 
 ### Network Policy
 
