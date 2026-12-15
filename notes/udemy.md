@@ -1647,7 +1647,94 @@ NOTA. A nivel de Pod no se pueden añadir capabilities, esto solo se puede a niv
 
 ### Network Policy
 
-### Kubectx and Kubens
+Ver: [Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
+Dos direcciones del tráfico: ingress traffic y egress traffic:
+
+- **Ingress**: Todo el tráfico entrante.
+- **Egress**: Todo el tráfico saliente.
+
+**Kubernetes por defecto está configurado en modo "All Allow"**, es decir, para permitir que cada pod pueda comunicarse con cualquier otro pod del clúster.
+
+Las NetworkPolicy son objetos de kubernetes que permiten definir reglas de tráfico en pods para que solo se puedan comunicar con determinados pods. Para aplicar NetworkPolicies a Pods, se utilizan labels and selectors, al igual que los Deployments y los Services.
+
+- **podSelector**: campo para hacer link con los pods a aplicar la NetworkPolicy.
+- **policyTypes**: campo para definir si las políticas a aplicar son Ingress, Egress o ambas. Si no se pone nada, por defecto se pondrá siempre Ingress, y solo se pondrá Egress si se define alguna regla Egress. Si no se define nada Ingress y solo Egress, se bloqueará todo el ingress.
+- **ingress**: campo para definir reglas de ingress. Se definen los puertos (.ports) y las fuentes (.from). Las fuentes pueden ser especificadas mediante: ipBlock, namespaceSelector, podSelector.
+- **egress**: campo para definir reglas de egress. Se definen los puertos (.ports) y los destinos (.to). Los destinos pueden ser especificados mediante: ipBlock, namespaceSelector, podSelector.
+
+NOTAS:
+
+- A la hora de definir ipBlock, deben ser IPs que estén fuera del clúster, ya que las IPs de los pods son efímeras e impredecibles.
+- Ojo que en los selectors (namespaceSelector y podSelector) se puede definir matchLabels o matchExpressions.
+- Poner `.spec.podSelector: {}` selecciona todos los Pods. Poner `.spec.ingress: - {}` Acepta todo el tráfico ingress.
+- A la hora de definir los puertos, se puede poner un rango: `.ports[].port: 32000` y `.ports[].endPort: 32767`.
+- El uso de NetworkPolicies depende del CNI utilizado en kubernetes (network solution). Ejemplo: Calico soporta netpol, pero Flannel no: se podrán crear, pero no se aplicarán.
+- Para espeficiar un namespace en el namespaceSelector, poner: `.namespaceSelector.matchLabels: kubernetes.io/metadata.name: namespace-name`
+- Para permitir tráfico DNS saliente, hay que poner el puerto 53 a los protocolos TCP y UDP.
+
+NOTA IMP. Al definir reglas ingress/egress, en el from/to, si se ponen varias reglas bajo un único guion es una operación AND; si se ponen varios guiones, es un OR. Ejemplo: si en un ingress tienes un podSelector en un guion y luego un namespaceSelector sin guion, es un AND y seleccionará por ambas condiciones; si cada uno tiene su guion, es un OR, y seleccionará todo lo que cumpla una o la otra condición.
+
+### Custom Resource Definitions (CRDs)
+
+El Deployment Controller es un programa escrito en go que viene ya por defecto con kubernetes y continuamente monitoriza el estado de todos los deployments del clúster y gestiona su ciclo de vida. Aquí el Resource sería el Deployment, y el Controller sería el Deployment Controller.
+
+Con Kubernetes vienen ya instalados muchos controller, el correspondiente a cada Resource (CronJobs, Services, etc.)
+
+Se puede crear Resources personalizados: Custom Resources (CRs) + Custom Controller.
+
+Para crear Custom Resources, primero necesitamos crear Custom Resource Definition (CRD). Un CRD representa un recurso que puede ser expuesto en el API Server.
+
+Ver el siguiente enlace: [Extend the Kubernetes API with CustomResourceDefinitions](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/)
+
+```yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: flighttickets.flights.com
+spec:
+  scope: Namespaced # Cluster
+  group: flights.com # Es el API Group del custom resource
+  names:
+    kind: FlightTicket # El nuevo Resource
+    singular: flightticket
+    plural: flighttickets
+    shortNames:
+      - ft
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          # Definir el esquema válido para que luego desde el yaml del custom resource,
+          # se puedan crear ok los parámetros del resource (.spec, etc.)
+```
+
+Ahora que tenemos el CRD creado, se podrán crear Custom Resources `FlightTicket` correctamente, y se guardarán en el ETCD. Sin embargo, no ocurrirá nada, porque no hay un Controller implementado en el clúster, por tanto de momento estos CR no hacen nada.
+
+El Controller monitoriza constantemente el ETCD en búsqueda de los Resources que gestiona, con el objetivo de realizar las acciones para las que se haya configurado ese Controller.
+
+Los Controllers son programas escritos en GO. Ver el [sample-controller](https://github.com/kubernetes/sample-controller) de kubernetes. Se ejecutan en Pods dentro del propio clúster de Kubernetes. Están monitorizando constantemente el ETCD para analizar sus resources, y ante cambios ejecutan las acciones pertinentes. Ejemplo: ArgoCD Application Controller.
+
+Un CRD no necesita obligatoriamente un Controller. Un Controller puede gestionar varios tipos de recursos. Varios Controllers pueden observar el mismo tipo de recurso. Un mismo controller puede ejecutarse con varias réplicas para HA.
+
+Relación entre CRD, CR y Controller:
+
+- **CRD**. Define un nuevo tipo de recurso dentro de la API de Kubernetes.
+- **CR**. Es una instancia de ese recurso, creada a partir del CRD.
+- **Controller**. Es un proceso que observa recursos y ejecuta lógica para reconciliar el estado deseado con el real.
+
+NOTA. Diferencia entre Controller y Operator. Un Operator es un Controller especializado que incorpora conocimiento operativo sobre una aplicación o sistema.
+
+- **Controller**. Es un proceso que observa recursos de Kubernetes y ejecuta un bucle de reconciliación para mantener el estado real alineado con el estado deseado.
+- **Operator**. Es un patrón de software que utiliza uno o varios Controllers, normalmente junto con CRDs, para automatizar la administración de aplicaciones complejas. Puede encargarse de:
+  - Instalación y configuración.
+  - Actualizaciones de versiones.
+  - Gestión del ciclo de vida.
+  - Recuperación ante fallos.
+  - Operaciones específicas de la aplicación.
+  Ejemplo: Strimzi Kafka Operator gestiona clústeres Kafka mediante recursos personalizados como Kafka.
 
 ---
 
