@@ -1742,15 +1742,181 @@ NOTA. Diferencia entre Controller y Operator. Un Operator es un Controller espec
 
 ### Storage in Docker
 
+Cuando se instala Docker, se crean todos los recursos en la carpeta `/var/lib/docker`. Aquí es donde Docker guarda todos sus datos.
+
+Cuando Docker construye imágenes, lo hace con una Layered Architecture, es decir, **arquitectura por capas**. **Cada línea del Dockerfile genera una layer en la imagen docker generada**. Si se genera otra imagen nueva que tiene layers iguales a las de otro Dockerfile, se aprovecha la caché de docker, para construir las imágenes más rápido.
+
+Las layers generadas en docker build son de solo lectura. Cuando se ejecuta docker run, docker crea una layer adicional con permisos de escritura, en la que se guardan los datos generados por el contendor o por el usuario, en ese contenedor; cuando el contenedor muere, esa layer de escritura también muere.
+
+Las layers de lectura son usadas por todos los contenedores que utilicen esa imagen. Si se quiere modificar algo de las layer de lectura, se puede, pero docker crea una copia de lo que vas a modificar y la pone en la layer de escritura, para que no afecte a otros contenedores que están utizando las layers de lectura, esto se llama **COPY-ON-WRITE**.
+
+Para persistir los datos creados en la imagen de read-write, hay que crear un volumen: docker create volume volume_name, que se guarda en /var/lib/docker/volumes, y luego hay que montar este volumen dentro de los contenedores: docker run -v volume_name:/var/lib/mysql mysql. Si no se ha creado ese volume_name, docker lo creará automáticamente. Esto es **volume mounting**.
+
+También se puede montar otro directorio local como volumen: docker run -v /data/mysql:/var/lib/mysql mysql. Esto se llama **bind mounting**.
+
+Hay **dos tipos de mounts**: **volume mounting** (montar volumen de docker) y **bind mounting** (montar directorio existente como volumen).
+
+Los responsables de gestionar toda esta arquitectura son los **storage drivers**, se usa uno en función del sistema operativo del host. Ejemplos: AUFS, ZFS, BTRFS, Device Mapper, Overlay, Overlay2. Por ejemplo para ubuntu se usa UFS. Se encargan de gestionar los contenedores, las layers de las imágenes, etc.
+
+Los volúmenes no son gestionados por los storage drivers, sino por los volume drivers plugins. El default volume driver plugin es `Local`. Ayuda a crear un volumen en el docker host y almacenar sus datos en /var/lib/docker/volumes. Otros volume storage plugins: Azure File Storage, Convoy, DigitalOcean Block Storage, Flocker, gce-docker, GlusterFS, NetApp, RexRay, Portworx, VMWare vSphere Storage. En el comando docker run se puede especificar el volume driver con `--volume-driver`.
+
 ### CSI - Container Storage Interface
+
+CRI (Container Runtime Interface) es un estándar que define cómo una solución de orquestación (kubernetes) se comunica con el container runtime (docker). Ejemplos de Container Runtimes: rkt, containerD, cri-o.
+
+CNI (Container Networking Interface) es lo mismo pero para el Networking. Calico, Flannel, Cilium, etc.
+
+CSI (Container Storage Interface) es lo mismo pero para el Storage. Sirve para soportar varias soluciones de almacenamiento. CSI no es de kubernetes, es un estándar univesal. Los estándares definidos en CSI deben ser implementados y respetados por el storage driver.
 
 ### Volumes
 
+A la hora de definir volúmenes en la spec de un Pod, se puede poner hostPath, y se indica en la ruta del nodo en la que se guardarán los datos, pero esto no se recomienda.
+
+Cada proveedor de almacenamiento (NFS, Ceph, AWS EBS, etc.) tiene sus propias estrategias de gestionar el almacenamiento en el clúster. **Es importante saber que en la spec de un pod cambia la forma de definir los volúmenes en función el proveedor de almacenamiento utilizado**; sin embargo, esto está deprecado para los volume pluings in-tree (aws, azure, etc.): Kubernetes ahora redirecciona sus operaciones al driver CSI correspondiente
+
+Listado de Volume Plugins:
+- AzureFile
+- CephFS
+- CSI
+- FC
+- FlexVolume
+- HostPath
+- iSCSI
+- NFS
+- RBD
+- VsphereVolume
+- PortworxVolume
+
 ### Persistent Volumes
+
+Para administrar los volúmenes de todos los pods de forma centralizada, se utilizan los persistent volumes. Son volúmenes que siempre están activos en el clúster, para ser utilizados por los pods que lo requieran (a través de los pvc).
+
+Ejecutar `kubectl explain pv.spec --recursive`
+
+Ver [documentaciónd de PV y PVC](https://kubernetes.io/docs/concepts/storage/persistent-volumes)
+
+Un PV puede tener una clase, que se especifica en `.spec.storageClassName`. Un PV con una clase particular solo puede ser enlazado a PVCs solicitando esa clase. Un PV sin clase solo puede ser enlazado a PVCs que no soliciten clase. Si no se quiere poner storageClass hay que indicarlo a vacío (`.spec.storageClassName: ""`), ya que si no se pondrá la por defecto.
+
+Tipos de volúmenes persistentes. Son implementados como plugins. Kubernetes soporta los siguientes plugins. Los de aws, azure, gce, etc., no.
+- csi
+- fc
+- hostPath
+- iscsi
+- local
+- nfs
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: volume
+spec:
+  accessModes:
+  - ReadWriteOnce # RWO: El volumen puede ser montado con permisos de lectura-escritura solo por un nodo, y los pods de ese nodo pueden acceder.
+  - ReadWriteOncePod # RWOP: Igual pero solo puede acceder el propio pod, no el resto
+  - ReadOnlyMany # ROX: El volumen puede ser montado con permisos de lectura por cualquier nodo
+  - ReadWriteMany # RWX: El volumen puede ser montado con permisos de lectura-escritura por cualquier nodo
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem # o Block. Filesystem es el por defecto, y monta el volumen como un directorio. Block presenta el volumen al pod en block raw device, es útil para rapidez, pero el pod tiene que saber cómo gestionarlo, renta en Bases de datos, sistemas de almacenamiento, aplicaciones que gestionan sus propios bloques de datos
+  persistentVolumeReclaimPolicy: Retain # Recycle, o Delete. Este campo determina qué ocurre con el PV cuando se elimina el PVC asociado: si se elimina el pvc, el pv, los datos, el almacenamiento físico, si permite reutilizar el volumen, etc. Retain: elimina el pvc, y no el resto. Delete: Elimina todo y no permite reutilizar el volumen. Recycle: no recomendado.
+  storageClassName: slow
+  mountOptions: csi # | iscsi | nfs. Permite definir opciones adicionales cuando el pv se monta en el nodo. Hay varias opciones, dependen del sistema de archivos y del driver de almacenamiento. - hard, - nfsvers=4.1, - noatime
+  hostPath: /ruta # no recomendado, utilizar una opción del proveedor de almacenamiento. Ejemplo para NFS:
+  nfs:
+    path: /tmp
+    server: 172.17.0.2
+```
 
 ### Persistent Volume Claims
 
+Cada PVC está atado a un único PV. La provisión de pvc puede ser estática o dinámica (storageClass configurada). El binding se realiza en función de lo solicitado por el pvc: sufficient capacity, access modes, volume modes, storage class. La storageclass intenta encontrar un pv que encaje con lo que requiere el pvc. Igualmente se pueden utilizar labels y selectors para hacer el binding. Como la relación entre PV y PVC es 1 a 1, aunque en el PV quede más espacio que lo solicitado por el PVC, no entrarán otros pvc.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc
+spec:
+  accessModes: # igual que en pv
+  capacity:
+    storage: 1Gi
+  volumeMode: # igual que en pv
+  volumeName: my-volume # Nombre del PV para enganchar manualmente.
+  storageClassName: slow
+  resources:
+    requests:
+      storage: 8Gi
+```
+
 ### Storage Class
+
+Las storage classes sirven para crear automáticamente PV referenciados por PVCs. En el yaml del PVC hay que poner la storage class a utilizar y, cuando el pod referencie al nombre del pvc que va a montar como volumen, la storage class del pvc se encargará de crear automáticamente el pv.
+
+En el caso de una storage class con google-storage como provisioner, cuando se cree un pvc que la use, automáticamente se creará el recurso en gce, es decir el PV se crea automáticamente y se engancha con el PVC.
+
+Hay un provisioner por cada volume driver, por tanto se puede tener una storage class para google, otra para azure, para aws, etc.
+
+Para configurar una storage class como la por defecto del clúster, hay que poner en su yaml la anotación `storageclass.kubernetes.io/is-default-class` a true.
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: low-latency
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: csi-driver.example-vendor.example # El provisioner determina qué volume plugin es usado para provisionar PVs.
+reclaimPolicy: Retain # default value is Delete
+allowVolumeExpansion: true
+mountOptions:
+  - discard # this might enable UNMAP / TRIM at the block storage layer
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  guaranteedReadWriteLatency: "true" # provider-specific
+```
+
+Los in-tree drivers son controladores de almacenamiento de kuberentes que están integrados directamente en el código fuente de kubernetes. Para entenderlos hay que compararlos directamente con los CSI drivers, que son el mecanismo moderno de integración con sistemas de almacenamiento. Por tanto:
+
+- In-tree drivers: integrados en kubernetes. Ejemplos: NFS (kubernetes.io/nfs), HostPath (kubernetes.io/host-path), Local Persisten Volumes (kubernetes.io/local-volume), etc.
+- CSI drivers: externos a kubernetes. Ejemplos: AWS EBS (ebs.csi.aws.com), AWS EFS (efs.csi.aws.com), Azure Disk (disk.csi.azure.com), Azure Files (files.csi.azure.com)
+
+Por ejemplo para AWS, en la storage class antes con in-tree se ponía provisioner: kubernetes.io/aws-ebs, y ahora con csi-drivers se pone provisioner: ebs.csi.aws.com. El provisionador es un driver CSI externo que debe estar instalado y configurado en el clúster.
+
+En ambos casos (in-tree vs csi drivers) un usuario puede solicitar almacenamiento mediante un PVC. La diferencia está en qué componente se encarga de aprovisionar y gestionar el volumen.
+
+### In-tree Drivers
+
+| Driver / Plugin | Tecnología | Entorno habitual |
+|---|---|---|
+| `nfs` | NFS | On-premise, NAS, almacenamiento compartido |
+| `local` | Local Persistent Volumes | Bare Metal, Kubernetes on-premise |
+| `hostPath` | Sistema de archivos local del nodo | Desarrollo, Minikube, laboratorios |
+| `iscsi` | iSCSI | Cabinas SAN tradicionales, on-premise (legado) |
+| `fc` | Fibre Channel | Cabinas SAN empresariales (legado) |
+| `kubernetes.io/aws-ebs` | AWS Elastic Block Store | AWS EKS (legado, migrado a CSI) |
+| `kubernetes.io/azure-disk` | Azure Managed Disks | Azure AKS (legado, migrado a CSI) |
+| `kubernetes.io/gce-pd` | Google Persistent Disk | Google GKE (legado, migrado a CSI) |
+| `kubernetes.io/vsphere-volume` | VMware vSphere Volumes | VMware vSphere (legado, migrado a CSI) |
+
+### CSI Drivers
+
+| Driver CSI | Tecnología | Entorno habitual |
+|---|---|---|
+| `ebs.csi.aws.com` | AWS Elastic Block Store | Amazon EKS |
+| `efs.csi.aws.com` | AWS Elastic File System | Amazon EKS |
+| `disk.csi.azure.com` | Azure Managed Disks | Azure AKS |
+| `file.csi.azure.com` | Azure Files | Azure AKS |
+| `pd.csi.storage.gke.io` | Google Persistent Disk | Google GKE |
+| `csi.vsphere.vmware.com` | VMware vSphere | Kubernetes / OpenShift sobre VMware |
+| `rbd.csi.ceph.com` | Ceph RBD (Block Storage) | Kubernetes on-premise, Ceph |
+| `cephfs.csi.ceph.com` | CephFS (File Storage) | Kubernetes on-premise, Ceph |
+| `openshift-storage.rbd.csi.ceph.com` | Ceph RBD | OpenShift Data Foundation (ODF) |
+| `openshift-storage.cephfs.csi.ceph.com` | CephFS | OpenShift Data Foundation (ODF) |
+| `nfs.csi.k8s.io` | NFS | On-premise, NAS |
+| `smb.csi.k8s.io` | SMB / CIFS | Windows Server, Azure Files, NAS |
+| `driver.longhorn.io` | Longhorn (Distributed Block Storage) | Kubernetes on-premise, Bare Metal |
+| `csi.trident.netapp.io` | NetApp ONTAP / Trident | Entornos empresariales, SAN/NAS |
 
 ---
 
